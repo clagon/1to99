@@ -29,7 +29,8 @@ export function buildTopicPrompt(selectedGenreIds: string[], count = 10): string
     "- 1が最小、99が最大となる基準が誰にでも分かりやすいもの",
     "- 価値観のズレが出て会話が盛り上がるテーマ",
     genreLine,
-    "- そのままアプリへ貼り付けられるよう、前置き・解説・番号・記号（1. や - など）は一切付けず、1行1お題で「お題（1: 〇〇 〜 99: 〇〇）」の形式だけを出力してください",
+    "- 前置きや解説は一切書かず、1行1お題で「お題（1: 〇〇 〜 99: 〇〇）」の形式で出力してください",
+    "- そのままワンクリックでコピーできるよう、出力全体を1つのコードブロック（```）で囲んでください",
   ].join("\n");
 }
 
@@ -42,7 +43,11 @@ export function buildChatGptTopicUrl(selectedGenreIds: string[], count = 10): st
 }
 
 export function parseBulkTopics(raw: string): string[] {
-  return raw
+  const cleanedRaw = raw
+    .replace(/^```[a-zA-Z0-9_-]*\s*\r?\n?/m, "")
+    .replace(/\r?\n?```\s*$/m, "");
+
+  return cleanedRaw
     .split(/\r?\n/)
     .map((line) =>
       line
@@ -50,5 +55,5 @@ export function parseBulkTopics(raw: string): string[] {
         .replace(/^(\d+[\.\)\:：、]\s*|[-*•・]\s*)/, "")
         .trim()
     )
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0 && line !== "```");
 }

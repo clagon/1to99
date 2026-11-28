@@ -4,20 +4,30 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
   Eye,
   EyeOff,
+  Flame,
   Heart,
+  Play,
   RotateCcw,
   Send,
-  ShieldAlert,
+  Sparkles,
   UserMinus,
+  X,
 } from "lucide-react";
 import { CARD_VARIANTS, getNumberToneClass, SPRING } from "@/lib/motion";
 import {
-  claimHost,
+  beginReveal,
   kickPlayer,
-  playCard,
-  undoLastCard,
+  reorderStagedCard,
+  revealNextCard,
+  stageCard,
+  toggleReady,
+  undoLastReveal,
+  unstageCard,
   updateCardHint,
 } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
@@ -37,8 +47,8 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   const [inPersonMode, setInPersonMode] = useState(false);
   const [peekingCardId, setPeekingCardId] = useState<string | null>(null);
   const [localHints, setLocalHints] = useState<Record<string, string>>({});
-  const [submittingId, setSubmittingId] = useState<string | null>(null);
-  const [undoing, setUndoing] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
+  const [flashType, setFlashType] = useState<"success" | "mistake" | null>(null);
   const hintTimers = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -53,16 +63,27 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
     };
   }, []);
 
-  const playedSet = new Set(room.playedCards.map((c) => c.cardId));
+  // 1枚オープンごとの成功・ミスフラッシュ演出
+  useEffect(() => {
+    if (room.status !== "revealing" || room.revealedCards.length === 0) return;
+    const latest = room.revealedCards[room.revealedCards.length - 1];
+    setFlashType(latest.isMistake ? "mistake" : "success");
+    const timer = window.setTimeout(() => setFlashType(null), 550);
+    return () => window.clearTimeout(timer);
+  }, [room.status, room.revealedCards.length]);
+
+  const stagedSet = new Set(room.stagedCards.map((c) => c.cardId));
   const mySecretCards =
     secret && secret.roundId === room.roundId
-      ? secret.cards.filter((c) => !playedSet.has(c.cardId))
+      ? secret.cards.filter((c) => !stagedSet.has(c.cardId))
       : [];
 
-  const lastPlayed = room.playedCards[room.playedCards.length - 1];
-  const canUndo = Boolean(lastPlayed && (isHost || lastPlayed.uid === uid));
   const isSpectator = me?.role === "spectator";
   const activePlayers = players.filter((p) => room.activeUids.includes(p.uid));
+  const isReady = room.readyUids.includes(uid);
+  const allStaged =
+    room.activeCardIds.length > 0 &&
+    room.activeCardIds.every((id) => stagedSet.has(id));
 
   const handleHintChange = (cardId: string, value: string) => {
     setLocalHints((prev) => ({ ...prev, [cardId]: value }));
@@ -74,13 +95,13 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
     }, 350);
   };
 
-  const handlePlay = async (cardId: string, value: number) => {
-    if (!me || submittingId) return;
-    setSubmittingId(cardId);
+  const handleStage = async (cardId: string, value: number) => {
+    if (!me || busyAction) return;
+    setBusyAction(true);
     const currentHint = localHints[cardId] ?? me.hints?.[cardId] ?? "";
     try {
       await updateCardHint(roomId, uid, cardId, currentHint);
-      await playCard({
+      await stageCard({
         roomId,
         uid,
         playerName: me.name,
@@ -88,44 +109,56 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
         value,
         hint: currentHint,
       });
+      sound.playPop();
     } finally {
-      setSubmittingId(null);
-    }
-  };
-
-  const handleUndo = async () => {
-    if (!canUndo || undoing) return;
-    setUndoing(true);
-    try {
-      await undoLastCard(roomId);
-      sound.playUndo();
-    } finally {
-      setUndoing(false);
+      setBusyAction(false);
     }
   };
 
   return (
-    <div className="space-y-5 pb-8">
-      {/* お題＆ライフステータス */}
+    <motion.div
+      animate={flashType === "mistake" ? { x: [0, -10, 10, -8, 8, -4, 4, 0] } : { x: 0 }}
+      transition={{ duration: 0.36 }}
+      className="space-y-5 pb-8 relative"
+    >
+      {/* 1枚めくり時の画面フラッシュ */}
+      <AnimatePresence>
+        {flashType && (
+          <motion.div
+            key={`${flashType}-${room.revealedCards.length}`}
+            initial={{ opacity: 0.45 }}
+            animate={{ opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
+            className={`pointer-events-none fixed inset-0 z-40 ${
+              flashType === "mistake" ? "bg-danger/30" : "bg-success/25"
+            }`}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* お題＆ライフ */}
       <section className="pop-card p-4 sm:p-5 bg-secondary">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <span className="pop-chip bg-surface px-3 py-0.5 text-xs font-extrabold">
-            ROUND {room.roundId}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="pop-chip bg-surface px-3 py-0.5 text-xs font-extrabold">
+              ROUND {room.roundId}
+            </span>
+            <span className="pop-chip bg-ink text-white px-3 py-0.5 text-xs font-extrabold">
+              {room.status === "playing" ? "① 並び順を相談中" : "② 1枚ずつオープン中"}
+            </span>
+          </div>
+
           <div className="flex items-center gap-1.5">
             {Array.from({ length: room.settings.maxLife }).map((_, i) => {
               const alive = i < room.life;
               return (
                 <motion.span
                   key={i}
-                  animate={alive ? { scale: 1, opacity: 1 } : { scale: 0.72, opacity: 0.25 }}
+                  animate={alive ? { scale: 1, opacity: 1 } : { scale: 0.65, opacity: 0.25 }}
                   transition={SPRING.bouncy}
                 >
-                  <Heart
-                    className={`w-6 h-6 stroke-[2.5] text-ink ${
-                      alive ? "fill-danger" : "fill-tray"
-                    }`}
-                  />
+                  <Heart "fill-danger" "fill-tray" ${ : ? alive className="{`w-6" h-6 stroke-[2.5] text-ink }`}/>
                 </motion.span>
               );
             })}
@@ -136,7 +169,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
         </p>
       </section>
 
-      {/* 敗北確定（ライフ0継続）バナー */}
+      {/* ライフ0（敗北確定）バナー */}
       <AnimatePresence>
         {room.isDefeated && (
           <motion.div
@@ -144,112 +177,297 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12 }}
             transition={SPRING.bouncy}
-            className="bg-defeated text-white border-[3px] border-ink rounded-2xl px-4 py-3 shadow-[0_5px_0_#1E1B2E] flex items-center justify-between gap-3"
+            className="bg-defeated text-white border-[3px] border-ink rounded-2xl px-4 py-3 shadow-[0_5px_0_#1E1B2E] flex items-center gap-2.5"
           >
-            <div className="flex items-center gap-2.5">
-              <AlertTriangle className="w-5 h-5 text-secondary shrink-0" />
-              <p className="text-sm font-bold">
-                ライフが0になりました（敗北確定）— 最後まで出し切って答え合わせできます！
-              </p>
-            </div>
+            <Flame className="w-5 h-5 text-danger shrink-0"/>
+            <p className="text-sm font-bold">
+              ライフ0で敗北確定！残りカードも最後までオープンして答え合わせしよう
+            </p>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* 観戦モード表示 */}
       {isSpectator && (
-        <div className="bg-brand/15 border-2 border-ink rounded-2xl px-4 py-2.5 text-sm font-bold text-ink">
+        <div className="bg-brand/15 border-2 border-ink rounded-2xl px-4 py-2.5 text-sm font-bold">
           観戦モードで参加中です。次のラウンドから自動でゲームに加わります。
         </div>
       )}
 
-      {/* 場札タイムライン */}
-      <section className="pop-card p-4 sm:p-5 bg-tray">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-extrabold">
-            場に出たカード（{room.playedCards.length} / {room.activeCardIds.length}）
-          </h2>
-          {canUndo && (
-            <button
-              type="button"
-              disabled={undoing}
-              onClick={handleUndo}
-              className="pop-chip bg-surface px-3 py-1 text-xs font-extrabold flex items-center gap-1"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              1手戻す
-            </button>
-          )}
-        </div>
+      {/* 並び順すり合わせレーン（playing時） */}
+      {room.status === "playing" && (
+        <section className="pop-card p-4 sm:p-5 bg-tray">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 className="text-sm font-extrabold">
+                並び順レーン（{room.stagedCards.length} / {room.activeCardIds.length} 枚提出済）
+              </h2>
+              <p className="text-xs text-ink-muted">
+                小さい順に並べてから、全員でオープンしよう！
+              </p>
+            </div>
 
-        {room.playedCards.length === 0 ? (
-          <div className="text-center py-8 text-sm font-bold text-ink-muted border-2 border-dashed border-border-soft rounded-2xl bg-canvas/70">
-            小さい数字だと思う人から場へ出していこう！
+            <div className="flex items-center gap-2">
+              {!isSpectator && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playPop();
+                    void toggleReady(roomId, uid);
+                  }}
+                  className={`pop-chip px-3 py-1.5 text-xs font-extrabold flex items-center gap-1 ${
+                    isReady ? "bg-success text-white" : "bg-surface text-ink"
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5"/>
+                  {isReady ? "準備OK済" : "準備OK"}
+                </button>
+              )}
+
+              {isHost && (
+                <button
+                  type="button"
+                  disabled={room.stagedCards.length === 0 || busyAction}
+                  onClick={async () => {
+                    setBusyAction(true);
+                    try {
+                      sound.playSuccess();
+                      await beginReveal(roomId);
+                    } finally {
+                      setBusyAction(false);
+                    }
+                  }}
+                  className="pop-button bg-primary text-white px-3.5 py-1.5 text-xs sm:text-sm flex items-center gap-1.5"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current"/>
+                  オープン開始
+                </button>
+              )}
+            </div>
           </div>
-        ) : (
+
+          {!allStaged && room.stagedCards.length > 0 && isHost && (
+            <p className="text-[11px] font-bold text-ink-muted mb-2 flex items-center gap-1">
+              <AlertTriangle className="w-3.5 h-3.5 text-secondary shrink-0"/>
+              未提出のカードがありますが、途中までの並びでオープンすることもできます。
+            </p>
+          )}
+
+          {room.stagedCards.length === 0 ? (
+            <div className="text-center py-8 text-sm font-bold text-ink-muted border-2 border-dashed border-border-soft rounded-2xl bg-canvas/70">
+              下の「あなたの手札」から「並べる」を押して順番を相談しよう！
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              <AnimatePresence initial="{false}">
+                {room.stagedCards.map((item, idx) => {
+                  const isMine = item.uid === uid;
+                  return (
+                    <motion.div
+                      key={item.cardId}
+                      layout
+                      variants={CARD_VARIANTS}
+                      initial="hidden"
+                      animate="visible"
+                      exit="exit"
+                      className="w-[128px] sm:w-[140px] bg-surface border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] flex flex-col justify-between gap-2"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="bg-ink text-white font-display text-xs font-bold px-2 py-0.5 rounded-full">
+                          #{idx + 1}
+                        </span>
+                        {isMine && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playUndo();
+                              void unstageCard(roomId, item.cardId);
+                            }}
+                            title="手札に戻す"
+                            className="cursor-pointer p-1 text-ink-muted hover:text-danger"
+                          >
+                            <X className="w-3.5 h-3.5"/>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="text-center py-1">
+                        <p className="text-xs font-extrabold truncate">{item.playerName}</p>
+                        <p className="text-xs font-bold text-ink-muted mt-0.5 break-words line-clamp-2">
+                          {item.hint ? `「${item.hint}」` : "（ヒントなし）"}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-center gap-1.5 pt-1 border-t border-border-soft">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => {
+                            sound.playTick();
+                            void reorderStagedCard(roomId, idx, -1);
+                          }}
+                          aria-label="前へ移動"
+                          className="cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded-lg bg-tray border border-ink hover:bg-secondary"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5"/>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === room.stagedCards.length - 1}
+                          onClick={() => {
+                            sound.playTick();
+                            void reorderStagedCard(roomId, idx, 1);
+                          }}
+                          aria-label="後ろへ移動"
+                          className="cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded-lg bg-tray border border-ink hover:bg-secondary"
+                        >
+                          <ArrowRight className="w-3.5 h-3.5"/>
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 1枚ずつオープンステージ（revealing時） */}
+      {room.status === "revealing" && (
+        <section className="pop-card p-4 sm:p-5 bg-tray">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-sm font-extrabold flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-brand"/>
+                答え合わせオープン（{room.revealedCards.length} / {room.stagedCards.length} 枚）
+              </h2>
+              <p className="text-xs text-ink-muted">
+                左から順番に1枚ずつめくって数字を確認します
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {room.revealedCards.length > 0 && (
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={async () => {
+                    setBusyAction(true);
+                    try {
+                      await undoLastReveal(roomId);
+                      sound.playUndo();
+                    } finally {
+                      setBusyAction(false);
+                    }
+                  }}
+                  className="pop-chip bg-surface px-3 py-1.5 text-xs font-extrabold flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5"/>
+                  1枚伏せる
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={busyAction || room.revealedCards.length >= room.stagedCards.length}
+                onClick={async () => {
+                  setBusyAction(true);
+                  try {
+                    await revealNextCard(roomId);
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+                className="pop-button bg-primary text-white px-4 py-2 text-xs sm:text-sm flex items-center gap-1.5"
+              >
+                <Sparkles className="w-4 h-4"/>
+                次の1枚をめくる
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-3">
-            <AnimatePresence initial={false}>
-              {room.playedCards.map((card, idx) => (
+            {room.stagedCards.map((item, idx) => {
+              const revealed = room.revealedCards[idx];
+              const isNext = idx === room.revealedCards.length;
+
+              if (!revealed) {
+                return (
+                  <div
+                    key={item.cardId}
+                    className={`w-[116px] sm:w-[128px] h-[148px] rounded-2xl border-[3px] border-ink p-2.5 flex flex-col items-center justify-between text-center ${
+                      isNext
+                        ? "bg-secondary/40 shadow-[0_5px_0_#1E1B2E] ring-2 ring-brand"
+                        : "bg-surface/80 opacity-80 shadow-[0_3px_0_#1E1B2E]"
+                    }`}
+                  >
+                    <span className="bg-ink text-white font-display text-xs font-bold px-2 py-0.5 rounded-full">
+                      #{idx + 1}
+                    </span>
+                    <div>
+                      <p className="font-display text-2xl font-extrabold text-ink-muted">?</p>
+                      <p className="text-xs font-extrabold truncate max-w-[100px] mt-1">
+                        {item.playerName}
+                      </p>
+                      <p className="text-[11px] font-bold text-ink-muted line-clamp-2 mt-0.5">
+                        {item.hint ? `「${item.hint}」` : "（メモなし）"}
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-extrabold text-brand">
+                      {isNext ? "次をめくる！" : "待機中"}
+                    </span>
+                  </div>
+                );
+              }
+
+              return (
                 <motion.div
-                  key={card.cardId}
-                  layout
-                  variants={CARD_VARIANTS}
-                  initial="hidden"
-                  animate={card.isMistake ? ["visible", "mistake"] : "visible"}
-                  exit="exit"
-                  className={`relative w-[104px] sm:w-[116px] rounded-2xl border-[3px] border-ink shadow-[0_4px_0_#1E1B2E] p-2.5 flex flex-col items-center text-center ${getNumberToneClass(
-                    card.value
+                  key={item.cardId}
+                  initial={{ rotateY: 90, scale: 0.88 }}
+                  animate={
+                    revealed.isMistake
+                      ? { rotateY: 0, scale: 1, x: [0, -8, 8, -6, 6, 0] }
+                      : { rotateY: 0, scale: [1.12, 1] }
+                  }
+                  transition={SPRING.bouncy}
+                  className={`relative w-[116px] sm:w-[128px] h-[148px] rounded-2xl border-[3px] border-ink shadow-[0_5px_0_#1E1B2E] p-2.5 flex flex-col items-center justify-between text-center ${getNumberToneClass(
+                    revealed.value
                   )}`}
                 >
-                  <span className="absolute -top-2.5 -left-2 bg-ink text-white text-[10px] font-display font-bold px-2 py-0.5 rounded-full">
+                  <span className="bg-ink text-white font-display text-xs font-bold px-2 py-0.5 rounded-full">
                     #{idx + 1}
                   </span>
-                  {card.isMistake && (
+                  {revealed.isMistake && (
                     <span className="absolute -top-2.5 -right-2 bg-danger text-white border-2 border-ink text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">
                       MISS!
                     </span>
                   )}
-                  <span className="font-display text-4xl font-extrabold tabular-nums leading-none my-1">
-                    {card.value}
+                  <span className="font-display text-4xl font-extrabold tabular-nums leading-none">
+                    {revealed.value}
                   </span>
-                  <span className="text-[11px] font-extrabold truncate w-full bg-white/75 rounded-lg px-1.5 py-0.5 mt-1">
-                    {card.playerName}
-                  </span>
-                  {card.hint && (
-                    <span className="text-[11px] font-bold leading-tight mt-1 line-clamp-2 break-words w-full">
-                      「{card.hint}」
-                    </span>
-                  )}
+                  <div className="w-full">
+                    <p className="text-[11px] font-extrabold truncate bg-white/80 rounded-lg px-1.5 py-0.5">
+                      {revealed.playerName}
+                    </p>
+                    {revealed.hint && (
+                      <p className="text-[11px] font-bold truncate mt-0.5">
+                        「{revealed.hint}」
+                      </p>
+                    )}
+                  </div>
                 </motion.div>
-              ))}
-            </AnimatePresence>
+              );
+            })}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* 全員のヒント一覧 */}
+      {/* みんなのヒントメモ＆準備状況 */}
       <section className="pop-card p-4 sm:p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-extrabold">みんなのヒントメモ</h2>
-          {!isHost && (
-            <button
-              type="button"
-              onClick={() => {
-                if (window.confirm("ホスト不在時のみ実行してください。ホストを引き継ぎますか？")) {
-                  void claimHost(roomId, uid);
-                }
-              }}
-              className="text-xs font-bold text-ink-muted underline flex items-center gap-1"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              ホスト引き継ぎ
-            </button>
-          )}
-        </div>
-
+        <h2 className="text-sm font-extrabold mb-3">みんなのヒントメモ</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {activePlayers.map((p) => {
-            const unplayedIds = (p.cardIds ?? []).filter((id) => !playedSet.has(id));
+            const readyFlag = room.readyUids.includes(p.uid);
             return (
               <div
                 key={p.uid}
@@ -261,59 +479,60 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                     {p.uid === uid && <span className="text-brand ml-1 text-xs">(あなた)</span>}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full border border-ink ${
-                        unplayedIds.length === 0 ? "bg-success text-white" : "bg-surface"
-                      }`}
-                    >
-                      {unplayedIds.length === 0 ? "完了" : `残り ${unplayedIds.length}枚`}
-                    </span>
-                    {isHost && p.uid !== uid && (
+                    {room.status === "playing" && (
+                      <span
+                        className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full border border-ink ${
+                          readyFlag ? "bg-success text-white" : "bg-surface text-ink-muted"
+                        }`}
+                      >
+                        {readyFlag ? "準備OK" : "相談中"}
+                      </span>
+                    )}
+                    {isHost && p.uid !== uid && room.status === "playing" && (
                       <button
                         type="button"
                         onClick={() => {
-                          if (
-                            window.confirm(
-                              `${p.name}さんを途中除外しますか？（未公開カードはゲームから外れます）`
-                            )
-                          ) {
+                          if (window.confirm(`${p.name}さんを途中除外しますか？`)) {
                             void kickPlayer(roomId, p.uid);
                           }
                         }}
-                        title="回線落ち等で除外"
-                        className="p-1 text-ink-muted hover:text-danger"
+                        title="除外"
+                        className="cursor-pointer p-1 text-ink-muted hover:text-danger"
                       >
-                        <UserMinus className="w-3.5 h-3.5" />
+                        <UserMinus className="w-3.5 h-3.5"/>
                       </button>
                     )}
                   </div>
                 </div>
 
-                {unplayedIds.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {unplayedIds.map((cid, i) => {
-                      const hintText = p.hints?.[cid];
-                      return (
-                        <span
-                          key={cid}
-                          className={`text-xs font-bold px-2.5 py-1 rounded-xl border-2 border-ink ${
-                            hintText ? "bg-surface text-ink" : "bg-tray text-ink-muted"
-                          }`}
-                        >
-                          {hintText ? `「${hintText}」` : `カード${i + 1}: 考え中...`}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {(p.cardIds ?? []).map((cid, i) => {
+                    const hintText = p.hints?.[cid];
+                    const isStaged = stagedSet.has(cid);
+                    return (
+                      <span
+                        key={cid}
+                        className={`text-xs font-bold px-2.5 py-1 rounded-xl border-2 border-ink ${
+                          isStaged
+                            ? "bg-secondary"
+                            : hintText
+                            ? "bg-surface"
+                            : "bg-tray text-ink-muted"
+                        }`}
+                      >
+                        {hintText ? `「${hintText}」` : `カード${i + 1}: 未入力`}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* 自分の手札ドック */}
-      {!isSpectator && (
+      {/* 自分の手札ドック（playing時のみ操作可能） */}
+      {!isSpectator && room.status === "playing" && (
         <section className="pop-card p-4 sm:p-5 bg-brand/10">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 className="text-base font-extrabold">あなたの手札</h2>
@@ -328,14 +547,14 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                 inPersonMode ? "bg-ink text-white" : "bg-surface text-ink"
               }`}
             >
-              {inPersonMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {inPersonMode ? <EyeOff className="w-3.5 h-3.5"/> : <Eye className="w-3.5 h-3.5"/>}
               {inPersonMode ? "対面モードON（長押しで見る）" : "常時表示中"}
             </button>
           </div>
 
           {mySecretCards.length === 0 ? (
             <p className="text-center text-sm font-bold text-ink-muted py-4">
-              手札をすべて出し切りました！他のみんなを応援しよう！
+              手札をすべて並び順レーンに出しました！
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -365,7 +584,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         rotateZ: peekingCardId === card.cardId ? -3 : 0,
                       }}
                       transition={SPRING.flip}
-                      className={`select-none touch-none shrink-0 w-20 h-24 rounded-2xl border-[3px] border-ink shadow-[0_4px_0_#1E1B2E] flex flex-col items-center justify-center ${
+                      className={`cursor-pointer select-none touch-none shrink-0 w-20 h-24 rounded-2xl border-[3px] border-ink shadow-[0_4px_0_#1E1B2E] flex flex-col items-center justify-center ${
                         isRevealed ? getNumberToneClass(card.value) : "bg-ink text-secondary"
                       }`}
                     >
@@ -375,7 +594,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         </span>
                       ) : (
                         <div className="flex flex-col items-center [transform:rotateY(180deg)]">
-                          <Eye className="w-5 h-5 mb-1" />
+                          <Eye className="w-5 h-5 mb-1"/>
                           <span className="text-[10px] font-extrabold">長押し</span>
                         </div>
                       )}
@@ -391,12 +610,12 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                       />
                       <button
                         type="button"
-                        disabled={submittingId !== null}
-                        onClick={() => handlePlay(card.cardId, card.value)}
+                        disabled={busyAction}
+                        onClick={() => handleStage(card.cardId, card.value)}
                         className="pop-button w-full bg-primary text-white py-2 text-sm flex items-center justify-center gap-1.5"
                       >
-                        <Send className="w-4 h-4" />
-                        {submittingId === card.cardId ? "公開中..." : "場に出す"}
+                        <Send className="w-4 h-4"/>
+                        並び順レーンに出す
                       </button>
                     </div>
                   </motion.div>
@@ -406,6 +625,6 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
           )}
         </section>
       )}
-    </div>
+    </motion.div>
   );
 }

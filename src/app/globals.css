@@ -95,6 +95,7 @@ body {
     border: 2px solid var(--color-ink);
     border-radius: 9999px;
     box-shadow: var(--shadow-pop-sm);
+    cursor: pointer;
     transition:
       transform var(--duration-instant) var(--ease-pop),
       box-shadow var(--duration-instant) var(--ease-pop);
@@ -103,6 +104,11 @@ body {
   .pop-chip:active:not(:disabled) {
     transform: translateY(2px);
     box-shadow: var(--shadow-pressed);
+  }
+
+  .pop-chip:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .pop-input {

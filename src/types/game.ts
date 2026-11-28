@@ -1,6 +1,6 @@
 import type { Timestamp } from "firebase/firestore";
 
-export type RoomStatus = "lobby" | "playing" | "result";
+export type RoomStatus = "lobby" | "playing" | "revealing" | "result";
 export type PlayerRole = "player" | "spectator" | "kicked";
 
 export interface RoomSettings {
@@ -8,15 +8,19 @@ export interface RoomSettings {
   maxLife: number;
 }
 
-export interface PlayedCard {
+export interface StagedCard {
   cardId: string;
   uid: string;
   playerName: string;
   value: number;
   hint: string;
+  stagedAt: number;
+}
+
+export interface RevealedCard extends StagedCard {
   isMistake: boolean;
   lifeDecremented: boolean;
-  playedAt: number;
+  revealedAt: number;
 }
 
 export interface RoomDoc {
@@ -29,7 +33,9 @@ export interface RoomDoc {
   isDefeated: boolean;
   activeUids: string[];
   activeCardIds: string[];
-  playedCards: PlayedCard[];
+  readyUids: string[];
+  stagedCards: StagedCard[];
+  revealedCards: RevealedCard[];
   createdAt: Timestamp | null;
   expiresAt: Timestamp;
 }
