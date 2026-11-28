@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import { motion } from "motion/react";
-import { Crown, Heart, Layers, Play, ShieldAlert, UserMinus, Users } from "lucide-react";
+import { Crown, Heart, Layers, Play, UserMinus, Users } from "lucide-react";
 import { SPRING } from "@/lib/motion";
 import {
-  claimHost,
   kickPlayer,
   startRound,
   transferHost,
@@ -45,14 +44,6 @@ export function LobbyView({ roomId, uid, room, players, topics, isHost }: Props)
     }
   };
 
-  const handleClaimHost = async () => {
-    if (!window.confirm("ホストが不在の場合のみ実行してください。ホスト権限を引き継ぎますか？")) {
-      return;
-    }
-    sound.playPop();
-    await claimHost(roomId, uid);
-  };
-
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* 左カラム: 参加者・設定・開始 */}
@@ -63,16 +54,6 @@ export function LobbyView({ roomId, uid, room, players, topics, isHost }: Props)
               <Users className="w-4 h-4 text-brand" />
               メンバー（{activePlayers.length}人）
             </h2>
-            {!isHost && (
-              <button
-                type="button"
-                onClick={handleClaimHost}
-                className="text-xs font-bold text-ink-muted underline hover:text-ink flex items-center gap-1"
-              >
-                <ShieldAlert className="w-3.5 h-3.5" />
-                ホストを引き継ぐ
-              </button>
-            )}
           </div>
 
           <ul className="space-y-2">
@@ -87,16 +68,16 @@ export function LobbyView({ roomId, uid, room, players, topics, isHost }: Props)
                   className="flex items-center justify-between gap-2 bg-tray rounded-xl px-3 py-2 border-2 border-ink"
                 >
                   <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-bold text-sm truncate">
+                      {p.name}
+                      {isMe && <span className="text-xs text-brand ml-1">(あなた)</span>}
+                    </span>
                     {pIsHost && (
                       <span className="inline-flex items-center gap-0.5 bg-secondary border-2 border-ink rounded-full px-2 py-0.5 text-[11px] font-extrabold shrink-0">
                         <Crown className="w-3 h-3" />
                         HOST
                       </span>
                     )}
-                    <span className="font-bold text-sm truncate">
-                      {p.name}
-                      {isMe && <span className="text-xs text-brand ml-1">(あなた)</span>}
-                    </span>
                   </div>
 
                   {isHost && !isMe && (

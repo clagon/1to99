@@ -510,13 +510,6 @@ export async function transferHost(roomId: string, newHostUid: string): Promise<
   });
 }
 
-export async function claimHost(roomId: string, uid: string): Promise<void> {
-  await updateDoc(doc(db, "rooms", roomId), {
-    hostUid: uid,
-    expiresAt: getExpiresAt(),
-  });
-}
-
 export async function kickPlayer(roomId: string, targetUid: string): Promise<void> {
   const roomRef = doc(db, "rooms", roomId);
   const playerRef = doc(db, "rooms", roomId, "players", targetUid);
