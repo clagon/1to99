@@ -80,6 +80,12 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
 
   const isSpectator = me?.role === "spectator";
   const activePlayers = players.filter((p) => room.activeUids.includes(p.uid));
+  const playersWithUnstaged = activePlayers
+    .map((p) => ({
+      player: p,
+      unstagedCardIds: (p.cardIds ?? []).filter((cid) => !stagedSet.has(cid)),
+    }))
+    .filter((entry) => entry.unstagedCardIds.length > 0);
   const allStaged =
     room.activeCardIds.length > 0 &&
     room.activeCardIds.every((id) => stagedSet.has(id));
@@ -522,64 +528,63 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
         </section>
       )}
 
-      {/* みんなのヒントメモ */}
-      <section className="pop-card p-4 sm:p-5">
-        <h2 className="text-base font-extrabold mb-3">みんなのヒントメモ</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {activePlayers.map((p) => {
-            return (
-              <div
-                key={p.uid}
-                className="bg-canvas border-2 border-ink rounded-2xl p-3 flex flex-col gap-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-xs text-ink-muted truncate">
-                    {p.name}
-                    {p.uid === uid && <span className="text-brand ml-1">(あなた)</span>}
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {isHost && p.uid !== uid && room.status === "playing" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (window.confirm(`${p.name}さんを途中除外しますか？`)) {
-                            void kickPlayer(roomId, p.uid);
-                          }
-                        }}
-                        title="除外"
-                        className="cursor-pointer p-1 text-ink-muted hover:text-danger"
-                      >
-                        <UserMinus className="w-3.5 h-3.5"/>
-                      </button>
-                    )}
+      {/* 未配置のヒントメモ（playing時かつ未配置カードがある間のみ表示） */}
+      {room.status === "playing" && playersWithUnstaged.length > 0 && (
+        <section className="pop-card p-4 sm:p-5">
+          <h2 className="text-base font-extrabold mb-3">未配置のヒントメモ</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {playersWithUnstaged.map(({ player: p, unstagedCardIds }) => {
+              return (
+                <div
+                  key={p.uid}
+                  className="bg-canvas border-2 border-ink rounded-2xl p-3 flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-xs text-ink-muted truncate">
+                      {p.name}
+                      {p.uid === uid && <span className="text-brand ml-1">(あなた)</span>}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isHost && p.uid !== uid && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`${p.name}さんを途中除外しますか？`)) {
+                              void kickPlayer(roomId, p.uid);
+                            }
+                          }}
+                          title="除外"
+                          className="cursor-pointer p-1 text-ink-muted hover:text-danger"
+                        >
+                          <UserMinus className="w-3.5 h-3.5"/>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    {unstagedCardIds.map((cid, i) => {
+                      const hintText = p.hints?.[cid];
+                      return (
+                        <div
+                          key={cid}
+                          className={`w-full px-3 py-2 rounded-xl border-2 border-ink break-words ${
+                            hintText
+                              ? "bg-surface text-sm font-extrabold text-ink"
+                              : "bg-tray text-xs font-bold text-ink-muted/75"
+                          }`}
+                        >
+                          {hintText || `未入力のカード ${i + 1}`}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {(p.cardIds ?? []).map((cid, i) => {
-                    const hintText = p.hints?.[cid];
-                    const isStaged = stagedSet.has(cid);
-                    return (
-                      <span
-                        key={cid}
-                        className={`px-2.5 py-1 rounded-xl border-2 border-ink ${
-                          isStaged
-                            ? "bg-secondary text-sm font-extrabold text-ink"
-                            : hintText
-                            ? "bg-surface text-sm font-extrabold text-ink"
-                            : "bg-tray text-xs font-bold text-ink-muted/75"
-                        }`}
-                      >
-                        {hintText || `カード${i + 1}: 未入力`}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 自分の手札ドック（playing時のみ操作可能） */}
       {!isSpectator && room.status === "playing" && (
