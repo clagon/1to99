@@ -71,7 +71,6 @@ export async function createRoom(uid: string, playerName: string): Promise<strin
       isDefeated: false,
       activeUids: [],
       activeCardIds: [],
-      readyUids: [],
       stagedCards: [],
       revealedCards: [],
       createdAt: serverTimestamp(),
@@ -263,7 +262,6 @@ export async function startRound(
     isDefeated: false,
     activeUids,
     activeCardIds,
-    readyUids: [],
     stagedCards: [],
     revealedCards: [],
     expiresAt,
@@ -357,27 +355,6 @@ export async function reorderStagedCard(
 
     tx.update(roomRef, {
       stagedCards: next,
-      expiresAt: getExpiresAt(),
-    });
-  });
-}
-
-export async function toggleReady(roomId: string, uid: string): Promise<void> {
-  const roomRef = doc(db, "rooms", roomId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(roomRef);
-    if (!snap.exists()) return;
-    const room = snap.data() as RoomDoc;
-    if (room.status !== "playing") return;
-
-    const exists = room.readyUids.includes(uid);
-    const nextReady = exists
-      ? room.readyUids.filter((id) => id !== uid)
-      : [...room.readyUids, uid];
-
-    tx.update(roomRef, {
-      readyUids: nextReady,
       expiresAt: getExpiresAt(),
     });
   });
@@ -495,7 +472,6 @@ export async function kickPlayer(roomId: string, targetUid: string): Promise<voi
     const nextActiveCardIds = (room.activeCardIds ?? []).filter(
       (id) => !unrevealedOfTarget.has(id)
     );
-    const nextReadyUids = (room.readyUids ?? []).filter((id) => id !== targetUid);
     const nextStagedCards =
       room.status === "playing"
         ? room.stagedCards.filter((c) => c.uid !== targetUid)
@@ -509,7 +485,6 @@ export async function kickPlayer(roomId: string, targetUid: string): Promise<voi
     tx.update(roomRef, {
       activeUids: nextActiveUids,
       activeCardIds: nextActiveCardIds,
-      readyUids: nextReadyUids,
       stagedCards: nextStagedCards,
       expiresAt: getExpiresAt(),
     });
@@ -530,7 +505,6 @@ export async function backToLobby(roomId: string): Promise<void> {
 
   batch.update(doc(db, "rooms", roomId), {
     status: "lobby",
-    readyUids: [],
     stagedCards: [],
     revealedCards: [],
     expiresAt,

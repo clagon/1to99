@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Check,
   Eye,
   EyeOff,
   Flame,
@@ -25,7 +24,6 @@ import {
   reorderStagedCard,
   revealNextCard,
   stageCard,
-  toggleReady,
   undoLastReveal,
   unstageCard,
   updateCardHint,
@@ -80,7 +78,6 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
 
   const isSpectator = me?.role === "spectator";
   const activePlayers = players.filter((p) => room.activeUids.includes(p.uid));
-  const isReady = room.readyUids.includes(uid);
   const allStaged =
     room.activeCardIds.length > 0 &&
     room.activeCardIds.every((id) => stagedSet.has(id));
@@ -210,43 +207,25 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              {!isSpectator && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playPop();
-                    void toggleReady(roomId, uid);
-                  }}
-                  className={`pop-chip px-3 py-1.5 text-xs font-extrabold flex items-center gap-1 ${
-                    isReady ? "bg-success text-white" : "bg-surface text-ink"
-                  }`}
-                >
-                  <Check className="w-3.5 h-3.5"/>
-                  {isReady ? "準備OK済" : "準備OK"}
-                </button>
-              )}
-
-              {isHost && (
-                <button
-                  type="button"
-                  disabled={room.stagedCards.length === 0 || busyAction}
-                  onClick={async () => {
-                    setBusyAction(true);
-                    try {
-                      sound.playSuccess();
-                      await beginReveal(roomId);
-                    } finally {
-                      setBusyAction(false);
-                    }
-                  }}
-                  className="pop-button bg-primary text-white px-3.5 py-1.5 text-xs sm:text-sm flex items-center gap-1.5"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current"/>
-                  オープン開始
-                </button>
-              )}
-            </div>
+            {isHost && (
+              <button
+                type="button"
+                disabled={room.stagedCards.length === 0 || busyAction}
+                onClick={async () => {
+                  setBusyAction(true);
+                  try {
+                    sound.playSuccess();
+                    await beginReveal(roomId);
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+                className="pop-button bg-primary text-white px-3.5 py-1.5 text-xs sm:text-sm flex items-center gap-1.5"
+              >
+                <Play className="w-3.5 h-3.5 fill-current"/>
+                オープン開始
+              </button>
+            )}
           </div>
 
           {!allStaged && room.stagedCards.length > 0 && isHost && (
@@ -466,12 +445,11 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
         </section>
       )}
 
-      {/* みんなのヒントメモ＆準備状況 */}
+      {/* みんなのヒントメモ */}
       <section className="pop-card p-4 sm:p-5">
         <h2 className="text-sm font-extrabold mb-3">みんなのヒントメモ</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {activePlayers.map((p) => {
-            const readyFlag = room.readyUids.includes(p.uid);
             return (
               <div
                 key={p.uid}
@@ -483,15 +461,6 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                     {p.uid === uid && <span className="text-brand ml-1 text-xs">(あなた)</span>}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {room.status === "playing" && (
-                      <span
-                        className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full border border-ink ${
-                          readyFlag ? "bg-success text-white" : "bg-surface text-ink-muted"
-                        }`}
-                      >
-                        {readyFlag ? "準備OK" : "相談中"}
-                      </span>
-                    )}
                     {isHost && p.uid !== uid && room.status === "playing" && (
                       <button
                         type="button"

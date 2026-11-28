@@ -33,7 +33,6 @@ export interface RoomDoc {
   isDefeated: boolean;
   activeUids: string[];
   activeCardIds: string[];
-  readyUids: string[];
   stagedCards: StagedCard[];
   revealedCards: RevealedCard[];
   createdAt: Timestamp | null;

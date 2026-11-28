@@ -21,7 +21,7 @@ service cloud.firestore {
       allow update: if isSignedIn() && (
         resource.data.hostUid == request.auth.uid
         || request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['stagedCards', 'readyUids', 'revealedCards', 'life', 'isDefeated', 'status', 'expiresAt'])
+            .hasOnly(['stagedCards', 'revealedCards', 'life', 'isDefeated', 'status', 'expiresAt'])
         || request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['hostUid', 'expiresAt'])
       );
