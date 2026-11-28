@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@theme {
+  /* Colors */
+  --color-canvas: #FFFBF2;
+  --color-surface: #FFFFFF;
+  --color-tray: #F3ECE1;
+  --color-ink: #1E1B2E;
+  --color-ink-muted: #625B7A;
+  --color-border-soft: #E3D9C8;
+
+  --color-brand: #6670E6;
+  --color-primary: #FF5E5B;
+  --color-secondary: #FFD43B;
+  --color-ai: #10B981;
+  --color-success: #00C896;
+  --color-danger: #FF2E55;
+  --color-defeated: #261830;
+
+  --color-num-cool: #38BDF8;
+  --color-num-fresh: #34D399;
+  --color-num-warm: #FBBF24;
+  --color-num-hot: #FB7185;
+
+  /* Typography */
+  --font-sans: var(--font-zen-maru), "Hiragino Maru Gothic ProN", sans-serif;
+  --font-display: var(--font-fredoka), var(--font-zen-maru), sans-serif;
+
+  /* Radii */
+  --radius-card: 1.25rem;
+  --radius-control: 0.875rem;
+  --radius-sheet: 1.75rem;
+
+  /* Tactile Pop Shadows */
+  --shadow-pop-sm: 0 3px 0 #1E1B2E;
+  --shadow-pop-md: 0 5px 0 #1E1B2E;
+  --shadow-pop-lg: 0 8px 0 #1E1B2E;
+  --shadow-pressed: 0 1px 0 #1E1B2E;
+
+  /* Easing & Durations */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --ease-flip: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-instant: 100ms;
+  --duration-snappy: 180ms;
+  --duration-pop: 320ms;
+  --duration-reveal: 480ms;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  background-image: radial-gradient(#E3D9C8 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@layer utilities {
+  .pop-card {
+    background-color: var(--color-surface);
+    border: 3px solid var(--color-ink);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-pop-md);
+  }
+
+  .pop-button {
+    border: 2.5px solid var(--color-ink);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-pop-md);
+    font-weight: 700;
+    cursor: pointer;
+    transition:
+      transform var(--duration-instant) var(--ease-pop),
+      box-shadow var(--duration-instant) var(--ease-pop),
+      background-color var(--duration-snappy) ease;
+  }
+
+  .pop-button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-pop-lg);
+  }
+
+  .pop-button:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: var(--shadow-pressed);
+  }
+
+  .pop-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: var(--shadow-pop-sm);
+  }
+
+  .pop-chip {
+    border: 2px solid var(--color-ink);
+    border-radius: 9999px;
+    box-shadow: var(--shadow-pop-sm);
+    transition:
+      transform var(--duration-instant) var(--ease-pop),
+      box-shadow var(--duration-instant) var(--ease-pop);
+  }
+
+  .pop-chip:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: var(--shadow-pressed);
+  }
+
+  .pop-input {
+    background-color: var(--color-surface);
+    border: 2.5px solid var(--color-ink);
+    border-radius: var(--radius-control);
+    outline: none;
+    transition: box-shadow var(--duration-snappy) var(--ease-snap);
+  }
+
+  .pop-input:focus {
+    box-shadow: 0 0 0 3px rgba(102, 112, 230, 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-button,
+  .pop-chip {
+    transition: opacity 150ms ease;
+  }
+  .pop-button:hover:not(:disabled),
+  .pop-button:active:not(:disabled),
+  .pop-chip:active:not(:disabled) {
+    transform: none;
+  }
+}

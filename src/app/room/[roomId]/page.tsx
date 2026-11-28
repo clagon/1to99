@@ -1,0 +1,242 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
+import { Check, Copy, Home, Link2 } from "lucide-react";
+import { SoundToggle } from "@/components/common/SoundToggle";
+import { PlayingView } from "@/components/game/PlayingView";
+import { LobbyView } from "@/components/lobby/LobbyView";
+import { ResultView } from "@/components/result/ResultView";
+import { useAnonymousAuth } from "@/hooks/useAnonymousAuth";
+import { useRoom } from "@/hooks/useRoom";
+import { SPRING } from "@/lib/motion";
+import { joinRoom } from "@/lib/roomActions";
+import { sound } from "@/lib/sound";
+
+const NAME_KEY = "1to99_player_name";
+const LAST_ROOM_KEY = "1to99_last_room_id";
+
+export default function RoomPage() {
+  const params = useParams<{ roomId: string }>();
+  const roomId = (params.roomId ?? "").toUpperCase();
+  const { uid, loading: authLoading } = useAnonymousAuth();
+  const { room, players, topics, secret, me, isHost, notFound, loading } = useRoom(roomId, uid);
+
+  const [joinName, setJoinName] = useState("");
+  const [joining, setJoining] = useState(false);
+  const [copiedType, setCopiedType] = useState<"code" | "url" | null>(null);
+
+  const initializedSoundRef = useRef(false);
+  const prevPlayedLen = useRef<number>(0);
+  const prevStatus = useRef<string | null>(null);
+
+  useEffect(() => {
+    setJoinName(localStorage.getItem(NAME_KEY) ?? "");
+    if (roomId) localStorage.setItem(LAST_ROOM_KEY, roomId);
+  }, [roomId]);
+
+  useEffect(() => {
+    if (!room) return;
+    const currentLen = room.playedCards.length;
+
+    if (!initializedSoundRef.current) {
+      initializedSoundRef.current = true;
+      prevPlayedLen.current = currentLen;
+      prevStatus.current = room.status;
+      return;
+    }
+
+    if (currentLen > prevPlayedLen.current) {
+      const latest = room.playedCards[currentLen - 1];
+      if (latest?.isMistake) {
+        sound.playMistake();
+      } else {
+        sound.playPop();
+      }
+    }
+    if (prevStatus.current === "playing" && room.status === "result") {
+      if (!room.isDefeated && room.life > 0) {
+        sound.playClear();
+      }
+    }
+    prevPlayedLen.current = currentLen;
+    prevStatus.current = room.status;
+  }, [room]);
+
+  const handleCopy = async (type: "code" | "url") => {
+    const text = type === "code" ? roomId : window.location.href;
+    await navigator.clipboard.writeText(text);
+    sound.playPop();
+    setCopiedType(type);
+    setTimeout(() => setCopiedType(null), 1600);
+  };
+
+  const handleDirectJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uid || !joinName.trim() || joining) return;
+    setJoining(true);
+    localStorage.setItem(NAME_KEY, joinName.trim());
+    try {
+      await joinRoom(roomId, uid, joinName.trim());
+      sound.playSuccess();
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  if (authLoading || loading) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center font-bold text-ink-muted">
+        ルームへ接続中...
+      </div>
+    );
+  }
+
+  if (notFound || !room || !uid) {
+    return (
+      <main className="min-h-dvh flex items-center justify-center p-4">
+        <div className="pop-card p-6 max-w-sm w-full text-center space-y-4">
+          <p className="text-lg font-extrabold">ルームが見つかりませんでした</p>
+          <p className="text-xs text-ink-muted">
+            コードが間違っているか、24時間経過して自動削除された可能性があります。
+          </p>
+          <Link href="/" className="pop-button inline-flex items-center gap-1.5 bg-brand text-white px-5 py-2.5 text-sm">
+            <Home className="w-4 h-4" />
+            トップに戻る
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (me?.role === "kicked") {
+    return (
+      <main className="min-h-dvh flex items-center justify-center p-4">
+        <div className="pop-card p-6 max-w-sm w-full text-center space-y-4">
+          <p className="text-lg font-extrabold text-danger">ルームから除外されました</p>
+          <Link href="/" className="pop-button inline-flex items-center gap-1.5 bg-surface px-5 py-2.5 text-sm">
+            トップに戻る
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (!me) {
+    return (
+      <main className="min-h-dvh flex items-center justify-center p-4">
+        <form onSubmit={handleDirectJoin} className="pop-card p-6 max-w-sm w-full space-y-4">
+          <div className="text-center">
+            <img src="/logo.svg" alt="1to 99" className="h-12 w-auto mx-auto mb-2" />
+            <p className="text-xs font-bold text-ink-muted">
+              ルーム <span className="font-display text-brand text-sm">{roomId}</span> へ参加
+            </p>
+          </div>
+          <input
+            type="text"
+            required
+            maxLength={16}
+            value={joinName}
+            onChange={(e) => setJoinName(e.target.value)}
+            placeholder="ニックネームを入力"
+            className="pop-input w-full px-3.5 py-2.5 text-base font-bold"
+          />
+          <button
+            type="submit"
+            disabled={joining}
+            className="pop-button w-full bg-primary text-white py-3 text-sm"
+          >
+            {joining
+              ? "入室中..."
+              : room.status === "playing"
+              ? "観戦として入室する"
+              : "このルームに参加する"}
+          </button>
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh flex flex-col">
+      <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur-sm border-b-[3px] border-ink">
+        <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+          <Link href="/" className="shrink-0">
+            <img src="/logo.svg" alt="1to 99" className="h-8 sm:h-9 w-auto" />
+          </Link>
+
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => handleCopy("code")}
+              className="pop-chip bg-surface px-2.5 py-1.5 text-xs font-display font-bold tracking-wider flex items-center gap-1"
+            >
+              {copiedType === "code" ? (
+                <Check className="w-3.5 h-3.5 text-success" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-brand" />
+              )}
+              {roomId}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleCopy("url")}
+              className="pop-chip bg-secondary px-2.5 py-1.5 text-xs font-extrabold flex items-center gap-1"
+            >
+              {copiedType === "url" ? (
+                <Check className="w-3.5 h-3.5 text-success" />
+              ) : (
+                <Link2 className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">
+                {copiedType === "url" ? "コピー済" : "招待URL"}
+              </span>
+            </button>
+
+            <SoundToggle />
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-5">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={room.status}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={SPRING.gentle}
+          >
+            {room.status === "lobby" && (
+              <LobbyView
+                roomId={roomId}
+                uid={uid}
+                room={room}
+                players={players}
+                topics={topics}
+                isHost={isHost}
+              />
+            )}
+            {room.status === "playing" && (
+              <PlayingView
+                roomId={roomId}
+                uid={uid}
+                room={room}
+                players={players}
+                me={me}
+                secret={secret}
+                isHost={isHost}
+              />
+            )}
+            {room.status === "result" && (
+              <ResultView roomId={roomId} uid={uid} room={room} isHost={isHost} />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </main>
+    </div>
+  );
+}

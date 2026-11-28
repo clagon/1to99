@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function roomDoc(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)).data;
+    }
+
+    function isHost(roomId) {
+      return isSignedIn() && roomDoc(roomId).hostUid == request.auth.uid;
+    }
+
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.hostUid == request.auth.uid;
+
+      allow update: if isSignedIn() && (
+        resource.data.hostUid == request.auth.uid
+        || request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['playedCards', 'life', 'isDefeated', 'status', 'expiresAt'])
+        || request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['hostUid', 'expiresAt'])
+      );
+      allow delete: if isHost(roomId);
+
+      match /topics/{topicId} {
+        allow read, write: if isSignedIn();
+      }
+
+      match /players/{uid} {
+        allow read: if isSignedIn();
+        allow write: if isSignedIn() && (
+          request.auth.uid == uid || isHost(roomId)
+        );
+      }
+
+      match /secrets/{uid} {
+        allow read: if isSignedIn() && (
+          request.auth.uid == uid || roomDoc(roomId).status == "result"
+        );
+        allow write: if isHost(roomId);
+      }
+    }
+  }
+}
