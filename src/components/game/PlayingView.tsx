@@ -332,26 +332,24 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              {room.revealedCards.length > 0 && (
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={async () => {
-                    setBusyAction(true);
-                    try {
-                      await undoLastReveal(roomId);
-                      sound.playUndo();
-                    } finally {
-                      setBusyAction(false);
-                    }
-                  }}
-                  className="pop-chip bg-surface px-3 py-1.5 text-xs font-extrabold flex items-center gap-1"
-                >
-                  <RotateCcw className="w-3.5 h-3.5"/>
-                  1枚伏せる
-                </button>
-              )}
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                disabled={busyAction || room.revealedCards.length === 0}
+                onClick={async () => {
+                  setBusyAction(true);
+                  try {
+                    await undoLastReveal(roomId);
+                    sound.playUndo();
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+                className="pop-chip shrink-0 bg-surface px-3 py-2 text-xs font-extrabold flex items-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5"/>
+                1枚伏せる
+              </button>
 
               <button
                 type="button"
@@ -364,7 +362,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                     setBusyAction(false);
                   }
                 }}
-                className="pop-button bg-primary text-white px-4 py-2 text-xs sm:text-sm flex items-center gap-1.5"
+                className="pop-button flex-1 sm:flex-initial justify-center bg-primary text-white px-4 py-2 text-xs sm:text-sm flex items-center gap-1.5"
               >
                 <Sparkles className="w-4 h-4"/>
                 {room.revealedCards.length >= room.stagedCards.length
