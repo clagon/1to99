@@ -1,6 +1,289 @@
-// ※ createRoom, joinRoom, updateRoomSettings, selectCurrentTopic,
-//    addTopicsBulk, deleteTopic, toggleTopicUsed, updateCardHint, backToLobby は
-//    status: "lobby" | "playing" | "revealing" | "result" に合わせて初期値・リセット値を更新します。
+import {
+  Timestamp,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import type {
+  PlayerDoc,
+  RevealedCard,
+  RoomDoc,
+  RoomSettings,
+  SecretCard,
+  StagedCard,
+} from "@/types/game";
+
+const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 0/O/1/I 除外
+const TTL_HOURS = 24;
+
+function getExpiresAt(): Timestamp {
+  return Timestamp.fromMillis(Date.now() + TTL_HOURS * 60 * 60 * 1000);
+}
+
+export function generateRoomCode(length = 6): string {
+  let code = "";
+  for (let i = 0; i < length; i++) {
+    code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+  }
+  return code;
+}
+
+function shuffleNumbers1To99(): number[] {
+  const arr = Array.from({ length: 99 }, (_, i) => i + 1);
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function makeCardId(roundId: number, uid: string, index: number): string {
+  return `r${roundId}_${uid.slice(0, 6)}_${index}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export async function createRoom(uid: string, playerName: string): Promise<string> {
+  const trimmedName = playerName.trim() || "プレイヤー";
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const roomId = generateRoomCode(6);
+    const roomRef = doc(db, "rooms", roomId);
+    const snap = await getDoc(roomRef);
+    if (snap.exists()) continue;
+
+    const expiresAt = getExpiresAt();
+    const batch = writeBatch(db);
+
+    batch.set(roomRef, {
+      status: "lobby",
+      hostUid: uid,
+      roundId: 0,
+      settings: { cardsPerPlayer: 1, maxLife: 3 },
+      currentTopic: "",
+      life: 3,
+      isDefeated: false,
+      activeUids: [],
+      activeCardIds: [],
+      readyUids: [],
+      stagedCards: [],
+      revealedCards: [],
+      createdAt: serverTimestamp(),
+      expiresAt,
+    });
+
+    batch.set(doc(db, "rooms", roomId, "players", uid), {
+      uid,
+      name: trimmedName,
+      role: "player",
+      cardIds: [],
+      hints: {},
+      joinedAt: serverTimestamp(),
+      lastSeenAt: serverTimestamp(),
+      expiresAt,
+    });
+
+    await batch.commit();
+    return roomId;
+  }
+
+  throw new Error("ルームコードの生成に失敗しました。もう一度お試しください。");
+}
+
+export async function joinRoom(
+  roomId: string,
+  uid: string,
+  playerName: string
+): Promise<"joined" | "spectator" | "kicked" | "not_found"> {
+  const code = roomId.trim().toUpperCase();
+  const roomRef = doc(db, "rooms", code);
+  const roomSnap = await getDoc(roomRef);
+  if (!roomSnap.exists()) return "not_found";
+
+  const room = roomSnap.data() as RoomDoc;
+  const playerRef = doc(db, "rooms", code, "players", uid);
+  const existing = await getDoc(playerRef);
+  const expiresAt = getExpiresAt();
+
+  if (existing.exists()) {
+    const data = existing.data() as PlayerDoc;
+    if (data.role === "kicked") return "kicked";
+    await updateDoc(playerRef, {
+      name: playerName.trim() || data.name,
+      lastSeenAt: serverTimestamp(),
+      expiresAt,
+    });
+    return data.role === "spectator" ? "spectator" : "joined";
+  }
+
+  const role =
+    room.status === "playing" || room.status === "revealing" ? "spectator" : "player";
+  await setDoc(playerRef, {
+    uid,
+    name: playerName.trim() || "プレイヤー",
+    role,
+    cardIds: [],
+    hints: {},
+    joinedAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+    expiresAt,
+  });
+
+  return role === "spectator" ? "spectator" : "joined";
+}
+
+export async function updateRoomSettings(roomId: string, settings: RoomSettings): Promise<void> {
+  await updateDoc(doc(db, "rooms", roomId), {
+    settings: {
+      cardsPerPlayer: Math.max(1, Math.min(5, settings.cardsPerPlayer)),
+      maxLife: Math.max(1, Math.min(10, settings.maxLife)),
+    },
+    expiresAt: getExpiresAt(),
+  });
+}
+
+export async function selectCurrentTopic(roomId: string, topic: string): Promise<void> {
+  await updateDoc(doc(db, "rooms", roomId), {
+    currentTopic: topic.trim(),
+    expiresAt: getExpiresAt(),
+  });
+}
+
+export async function addTopicsBulk(
+  roomId: string,
+  uid: string,
+  topics: string[]
+): Promise<number> {
+  if (topics.length === 0) return 0;
+  const expiresAt = getExpiresAt();
+  const batch = writeBatch(db);
+  const colRef = collection(db, "rooms", roomId, "topics");
+
+  topics.slice(0, 50).forEach((text) => {
+    const ref = doc(colRef);
+    batch.set(ref, {
+      text,
+      used: false,
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      expiresAt,
+    });
+  });
+
+  await batch.commit();
+  return Math.min(topics.length, 50);
+}
+
+export async function deleteTopic(roomId: string, topicId: string): Promise<void> {
+  await deleteDoc(doc(db, "rooms", roomId, "topics", topicId));
+}
+
+export async function toggleTopicUsed(
+  roomId: string,
+  topicId: string,
+  used: boolean
+): Promise<void> {
+  await updateDoc(doc(db, "rooms", roomId, "topics", topicId), {
+    used,
+    expiresAt: getExpiresAt(),
+  });
+}
+
+export async function startRound(
+  roomId: string,
+  room: RoomDoc,
+  players: PlayerDoc[],
+  selectedTopicId?: string
+): Promise<void> {
+  const eligible = players.filter((p) => p.role !== "kicked");
+  if (eligible.length < 1) {
+    throw new Error("参加プレイヤーがいません。");
+  }
+
+  const totalCardsNeeded = eligible.length * room.settings.cardsPerPlayer;
+  if (totalCardsNeeded > 99) {
+    throw new Error("合計配布枚数が99枚を超えています。手札枚数を減らしてください。");
+  }
+
+  const deck = shuffleNumbers1To99();
+  const nextRoundId = (room.roundId ?? 0) + 1;
+  const expiresAt = getExpiresAt();
+  const batch = writeBatch(db);
+
+  const activeUids: string[] = [];
+  const activeCardIds: string[] = [];
+  let cursor = 0;
+
+  for (const player of eligible) {
+    const cards: SecretCard[] = [];
+
+    for (let i = 0; i < room.settings.cardsPerPlayer; i++) {
+      const cardId = makeCardId(nextRoundId, player.uid, i);
+      const value = deck[cursor++];
+      cards.push({ cardId, value });
+    }
+
+    cards.sort((a, b) => a.value - b.value);
+    const cardIds = cards.map((c) => c.cardId);
+
+    activeUids.push(player.uid);
+    activeCardIds.push(...cardIds);
+
+    batch.update(doc(db, "rooms", roomId, "players", player.uid), {
+      role: "player",
+      cardIds,
+      hints: {},
+      expiresAt,
+    });
+
+    batch.set(doc(db, "rooms", roomId, "secrets", player.uid), {
+      roundId: nextRoundId,
+      cards,
+      expiresAt,
+    });
+  }
+
+  if (selectedTopicId) {
+    batch.update(doc(db, "rooms", roomId, "topics", selectedTopicId), {
+      used: true,
+      expiresAt,
+    });
+  }
+
+  batch.update(doc(db, "rooms", roomId), {
+    status: "playing",
+    roundId: nextRoundId,
+    life: room.settings.maxLife,
+    isDefeated: false,
+    activeUids,
+    activeCardIds,
+    readyUids: [],
+    stagedCards: [],
+    revealedCards: [],
+    expiresAt,
+  });
+
+  await batch.commit();
+}
+
+export async function updateCardHint(
+  roomId: string,
+  uid: string,
+  cardId: string,
+  hint: string
+): Promise<void> {
+  await updateDoc(doc(db, "rooms", roomId, "players", uid), {
+    [`hints.${cardId}`]: hint.slice(0, 60),
+    lastSeenAt: serverTimestamp(),
+    expiresAt: getExpiresAt(),
+  });
+}
 
 export async function stageCard(params: {
   roomId: string;
@@ -184,4 +467,74 @@ export async function transferHost(roomId: string, newHostUid: string): Promise<
     hostUid: newHostUid,
     expiresAt: getExpiresAt(),
   });
+}
+
+export async function claimHost(roomId: string, uid: string): Promise<void> {
+  await updateDoc(doc(db, "rooms", roomId), {
+    hostUid: uid,
+    expiresAt: getExpiresAt(),
+  });
+}
+
+export async function kickPlayer(roomId: string, targetUid: string): Promise<void> {
+  const roomRef = doc(db, "rooms", roomId);
+  const playerRef = doc(db, "rooms", roomId, "players", targetUid);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, playerSnap] = await Promise.all([tx.get(roomRef), tx.get(playerRef)]);
+    if (!roomSnap.exists() || !playerSnap.exists()) return;
+
+    const room = roomSnap.data() as RoomDoc;
+    const player = playerSnap.data() as PlayerDoc;
+    const revealedSet = new Set(room.revealedCards.map((c) => c.cardId));
+
+    const unrevealedOfTarget = new Set(
+      (player.cardIds ?? []).filter((id) => !revealedSet.has(id))
+    );
+    const nextActiveUids = (room.activeUids ?? []).filter((id) => id !== targetUid);
+    const nextActiveCardIds = (room.activeCardIds ?? []).filter(
+      (id) => !unrevealedOfTarget.has(id)
+    );
+    const nextReadyUids = (room.readyUids ?? []).filter((id) => id !== targetUid);
+    const nextStagedCards =
+      room.status === "playing"
+        ? room.stagedCards.filter((c) => c.uid !== targetUid)
+        : room.stagedCards;
+
+    tx.update(playerRef, {
+      role: "kicked",
+      expiresAt: getExpiresAt(),
+    });
+
+    tx.update(roomRef, {
+      activeUids: nextActiveUids,
+      activeCardIds: nextActiveCardIds,
+      readyUids: nextReadyUids,
+      stagedCards: nextStagedCards,
+      expiresAt: getExpiresAt(),
+    });
+  });
+}
+
+export async function backToLobby(roomId: string): Promise<void> {
+  const playersSnap = await getDocs(collection(db, "rooms", roomId, "players"));
+  const expiresAt = getExpiresAt();
+  const batch = writeBatch(db);
+
+  playersSnap.forEach((docSnap) => {
+    const p = docSnap.data() as PlayerDoc;
+    if (p.role === "spectator") {
+      batch.update(docSnap.ref, { role: "player", expiresAt });
+    }
+  });
+
+  batch.update(doc(db, "rooms", roomId), {
+    status: "lobby",
+    readyUids: [],
+    stagedCards: [],
+    revealedCards: [],
+    expiresAt,
+  });
+
+  await batch.commit();
 }

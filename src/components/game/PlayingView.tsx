@@ -158,7 +158,11 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                   animate={alive ? { scale: 1, opacity: 1 } : { scale: 0.65, opacity: 0.25 }}
                   transition={SPRING.bouncy}
                 >
-                  <Heart "fill-danger" "fill-tray" ${ : ? alive className="{`w-6" h-6 stroke-[2.5] text-ink }`}/>
+                  <Heart
+                    className={`w-6 h-6 stroke-[2.5] text-ink ${
+                      alive ? "fill-danger" : "fill-tray"
+                    }`}
+                  />
                 </motion.span>
               );
             })}
@@ -258,7 +262,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             </div>
           ) : (
             <div className="flex flex-wrap gap-3">
-              <AnimatePresence initial="{false}">
+              <AnimatePresence initial={false}>
                 {room.stagedCards.map((item, idx) => {
                   const isMine = item.uid === uid;
                   return (

@@ -39,7 +39,7 @@ export default function RoomPage() {
 
   useEffect(() => {
     if (!room) return;
-    const currentLen = room.playedCards.length;
+    const currentLen = room.revealedCards.length;
 
     if (!initializedSoundRef.current) {
       initializedSoundRef.current = true;
@@ -49,14 +49,17 @@ export default function RoomPage() {
     }
 
     if (currentLen > prevPlayedLen.current) {
-      const latest = room.playedCards[currentLen - 1];
+      const latest = room.revealedCards[currentLen - 1];
       if (latest?.isMistake) {
         sound.playMistake();
       } else {
         sound.playPop();
       }
     }
-    if (prevStatus.current === "playing" && room.status === "result") {
+    if (
+      (prevStatus.current === "playing" || prevStatus.current === "revealing") &&
+      room.status === "result"
+    ) {
       if (!room.isDefeated && room.life > 0) {
         sound.playClear();
       }
@@ -220,7 +223,7 @@ export default function RoomPage() {
                 isHost={isHost}
               />
             )}
-            {room.status === "playing" && (
+            {(room.status === "playing" || room.status === "revealing") && (
               <PlayingView
                 roomId={roomId}
                 uid={uid}
@@ -232,7 +235,7 @@ export default function RoomPage() {
               />
             )}
             {room.status === "result" && (
-              <ResultView roomId={roomId} uid={uid} room={room} isHost={isHost} />
+              <ResultView roomId={roomId} room={room} isHost={isHost} />
             )}
           </motion.div>
         </AnimatePresence>
