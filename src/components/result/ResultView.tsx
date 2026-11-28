@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowUpDown, PartyPopper, RotateCcw, Skull, Sparkles } from "lucide-react";
+import { ArrowUpDown, Heart, PartyPopper, RotateCcw, Skull, Sparkles } from "lucide-react";
 import { getNumberToneClass, SPRING } from "@/lib/motion";
 import { backToLobby, undoLastReveal } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
@@ -22,6 +22,7 @@ export function ResultView({ roomId, room, isHost }: Props) {
 
   const cleared = !room.isDefeated && room.life > 0;
   const cards = room.revealedCards;
+  const mistakeCount = cards.filter((c) => c.isMistake).length;
 
   useEffect(() => {
     if (cleared) {
@@ -58,39 +59,76 @@ export function ResultView({ roomId, room, isHost }: Props) {
       )}
 
       <motion.section
-        initial={{ opacity: 0, scale: 0.85, y: 20 }}
+        initial={{ opacity: 0, scale: 0.92, y: 16 }}
         animate={
           cleared
-            ? { opacity: 1, scale: [0.85, 1.04, 1], y: 0 }
+            ? { opacity: 1, scale: [0.92, 1.02, 1], y: 0 }
             : { opacity: 1, scale: 1, y: 0, x: [0, -10, 10, -8, 8, 0] }
         }
         transition={SPRING.bouncy}
-        className={`pop-card p-6 text-center ${
+        className={`pop-card p-4 sm:p-5 ${
           cleared
             ? "bg-success text-white ring-4 ring-secondary"
             : "bg-defeated text-white ring-4 ring-danger"
         }`}
       >
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-surface text-ink border-[3px] border-ink shadow-[0_5px_0_#1E1B2E] mb-3">
-          {cleared ? (
-            <PartyPopper className="w-9 h-9 text-primary"/>
-          ) : (
-            <Skull className="w-9 h-9 text-danger"/>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-surface text-ink border-[2.5px] border-ink shadow-[0_3px_0_#1E1B2E] shrink-0">
+              {cleared ? (
+                <PartyPopper className="w-6 h-6 text-primary"/>
+              ) : (
+                <Skull className="w-6 h-6 text-danger"/>
+              )}
+            </div>
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-none">
+                {cleared ? "ALL CLEAR!!" : "FAILED..."}
+              </h2>
+              <p className="text-xs sm:text-sm font-bold opacity-90 mt-1">
+                {cleared
+                  ? mistakeCount === 0
+                    ? "ノーミスでパーフェクトクリア！"
+                    : `ライフ ${room.life} 残しでクリア！`
+                  : "ライフが尽きて失敗！順番を振り返ろう"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="pop-badge bg-surface text-ink px-2.5 py-0.5 text-xs font-extrabold">
+              ROUND {room.roundId}
+            </span>
+            <span className="pop-badge bg-surface text-ink px-2.5 py-0.5 text-xs font-extrabold">
+              {mistakeCount === 0 ? "ミス 0" : `ミス ${mistakeCount}`}
+            </span>
+            <div
+              className="inline-flex items-center gap-1 bg-black/20 rounded-full px-2.5 py-1"
+              aria-label={`残りライフ ${room.life} / ${room.settings.maxLife}`}
+            >
+              {Array.from({ length: room.settings.maxLife }).map((_, i) => {
+                const alive = i < room.life;
+                return (
+                  <Heart
+                    key={i}
+                    className={`w-4 h-4 stroke-[2.5] text-ink ${
+                      alive ? "fill-danger" : "fill-white/25 opacity-45"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
         </div>
-        <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-1">
-          {cleared ? "ALL CLEAR!!" : "FAILED..."}
-        </h2>
-        <p className="text-sm sm:text-base font-bold opacity-95">
-          {cleared
-            ? `ライフ ${room.life} 残しで小さい順にパーフェクトクリア！`
-            : "ライフが尽きて失敗！でも順番と理由を振り返って次へ活かそう"}
-        </p>
-        {room.currentTopic && (
-          <p className="mt-3 inline-block bg-black/25 rounded-xl px-4 py-1.5 text-sm font-bold">
-            お題：{room.currentTopic}
+
+        <div className="mt-4 bg-surface text-ink border-[2.5px] border-ink rounded-2xl px-4 py-3 shadow-[0_3px_0_#1E1B2E]">
+          <p className="text-[11px] font-extrabold text-ink-muted tracking-wide">
+            今回のお題
           </p>
-        )}
+          <p className="text-lg sm:text-2xl font-extrabold leading-snug mt-0.5 break-words">
+            {room.currentTopic || "（お題は口頭で進行）"}
+          </p>
+        </div>
       </motion.section>
 
       <section className="pop-card p-4 sm:p-5">
@@ -157,9 +195,17 @@ export function ResultView({ roomId, room, isHost }: Props) {
                 {card.value}
               </span>
               <div className="flex-1 min-w-0">
-                <p className="font-extrabold text-sm truncate">{card.playerName}</p>
-                <p className="text-xs font-bold text-ink-muted truncate">
-                  {card.hint ? `「${card.hint}」` : "（メモなし）"}
+                <p
+                  className={
+                    card.hint
+                      ? "font-extrabold text-base sm:text-lg text-ink leading-snug break-words"
+                      : "font-bold text-sm text-ink-muted/75"
+                  }
+                >
+                  {card.hint || "（ヒントなし）"}
+                </p>
+                <p className="text-xs font-bold text-ink-muted truncate mt-0.5">
+                  {card.playerName}
                 </p>
               </div>
               {card.isMistake && (

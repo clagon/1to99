@@ -168,7 +168,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             })}
           </div>
         </div>
-        <p className="text-lg sm:text-xl font-extrabold leading-snug">
+        <p className="text-xl sm:text-2xl font-extrabold leading-snug break-words">
           {room.currentTopic || "（お題は口頭で進行中）"}
         </p>
       </section>
@@ -202,10 +202,13 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
         <section className="pop-card p-4 sm:p-5 bg-tray">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <h2 className="text-sm font-extrabold">
-                並び順レーン（{room.stagedCards.length} / {room.activeCardIds.length} 枚提出済）
+              <h2 className="text-base font-extrabold">
+                並び順レーン
+                <span className="ml-1.5 text-xs font-bold text-ink-muted">
+                  （{room.stagedCards.length} / {room.activeCardIds.length} 枚提出済）
+                </span>
               </h2>
-              <p className="text-xs text-ink-muted">
+              <p className="text-xs text-ink-muted/85">
                 左が小さく、右が大きくなるように並べてオープンしよう！
               </p>
             </div>
@@ -265,10 +268,10 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                       initial="hidden"
                       animate="visible"
                       exit="exit"
-                      className="w-[128px] sm:w-[140px] bg-surface border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] flex flex-col justify-between gap-2"
+                      className="w-[140px] sm:w-[156px] bg-surface border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] flex flex-col justify-between gap-2"
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="bg-ink text-white font-display text-xs font-bold px-2 py-0.5 rounded-full">
+                        <span className="bg-ink text-white font-display text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0">
                           #{idx + 1}
                         </span>
                         {isMine && (
@@ -286,10 +289,18 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         )}
                       </div>
 
-                      <div className="text-center py-1">
-                        <p className="text-xs font-extrabold truncate">{item.playerName}</p>
-                        <p className="text-xs font-bold text-ink-muted mt-0.5 break-words line-clamp-2">
-                          {item.hint ? `「${item.hint}」` : "（ヒントなし）"}
+                      <div className="text-center py-1 flex-1 flex flex-col justify-center">
+                        <p
+                          className={
+                            item.hint
+                              ? "text-sm sm:text-[15px] font-extrabold text-ink leading-snug break-words line-clamp-3"
+                              : "text-xs font-bold text-ink-muted/70"
+                          }
+                        >
+                          {item.hint || "（ヒントなし）"}
+                        </p>
+                        <p className="text-[11px] font-bold text-ink-muted truncate mt-1.5">
+                          {item.playerName}
                         </p>
                       </div>
 
@@ -333,11 +344,14 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
         <section className="pop-card p-4 sm:p-5 bg-tray">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
-              <h2 className="text-sm font-extrabold flex items-center gap-1.5">
+              <h2 className="text-base font-extrabold flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-brand"/>
-                答え合わせオープン（{room.revealedCards.length} / {room.stagedCards.length} 枚）
+                答え合わせオープン
+                <span className="text-xs font-bold text-ink-muted">
+                  （{room.revealedCards.length} / {room.stagedCards.length} 枚）
+                </span>
               </h2>
-              <p className="text-xs text-ink-muted">
+              <p className="text-xs text-ink-muted/85">
                 左から順番に1枚ずつめくって数字を確認します
               </p>
             </div>
@@ -410,13 +424,19 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                     <span className="bg-ink text-white font-display text-xs font-bold px-2 py-0.5 rounded-full">
                       #{idx + 1}
                     </span>
-                    <div>
-                      <p className="font-display text-2xl font-extrabold text-ink-muted">?</p>
-                      <p className="text-xs font-extrabold truncate max-w-[100px] mt-1">
-                        {item.playerName}
+                    <div className="w-full">
+                      <p className="font-display text-2xl font-extrabold text-ink-muted/70">?</p>
+                      <p
+                        className={
+                          item.hint
+                            ? "text-xs sm:text-[13px] font-extrabold text-ink leading-snug line-clamp-2 mt-1 break-words"
+                            : "text-[11px] font-bold text-ink-muted/70 mt-1"
+                        }
+                      >
+                        {item.hint || "（ヒントなし）"}
                       </p>
-                      <p className="text-[11px] font-bold text-ink-muted line-clamp-2 mt-0.5">
-                        {item.hint ? `「${item.hint}」` : "（メモなし）"}
+                      <p className="text-[11px] font-bold text-ink-muted truncate mt-0.5">
+                        {item.playerName}
                       </p>
                     </div>
                     <span className="text-[10px] font-extrabold text-brand">
@@ -452,14 +472,14 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                     {revealed.value}
                   </span>
                   <div className="w-full">
-                    <p className="text-[11px] font-extrabold truncate bg-white/80 rounded-lg px-1.5 py-0.5">
-                      {revealed.playerName}
-                    </p>
                     {revealed.hint && (
-                      <p className="text-[11px] font-bold truncate mt-0.5">
-                        「{revealed.hint}」
+                      <p className="text-xs font-extrabold text-ink bg-white/85 rounded-lg px-1.5 py-0.5 truncate">
+                        {revealed.hint}
                       </p>
                     )}
+                    <p className="text-[11px] font-bold text-ink/75 truncate mt-0.5">
+                      {revealed.playerName}
+                    </p>
                   </div>
                 </motion.div>
               );
@@ -470,7 +490,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
 
       {/* みんなのヒントメモ */}
       <section className="pop-card p-4 sm:p-5">
-        <h2 className="text-sm font-extrabold mb-3">みんなのヒントメモ</h2>
+        <h2 className="text-base font-extrabold mb-3">みんなのヒントメモ</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {activePlayers.map((p) => {
             return (
@@ -479,9 +499,9 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                 className="bg-canvas border-2 border-ink rounded-2xl p-3 flex flex-col gap-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-extrabold text-sm truncate">
+                  <span className="font-bold text-xs text-ink-muted truncate">
                     {p.name}
-                    {p.uid === uid && <span className="text-brand ml-1 text-xs">(あなた)</span>}
+                    {p.uid === uid && <span className="text-brand ml-1">(あなた)</span>}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {isHost && p.uid !== uid && room.status === "playing" && (
@@ -508,15 +528,15 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                     return (
                       <span
                         key={cid}
-                        className={`text-xs font-bold px-2.5 py-1 rounded-xl border-2 border-ink ${
+                        className={`px-2.5 py-1 rounded-xl border-2 border-ink ${
                           isStaged
-                            ? "bg-secondary"
+                            ? "bg-secondary text-sm font-extrabold text-ink"
                             : hintText
-                            ? "bg-surface"
-                            : "bg-tray text-ink-muted"
+                            ? "bg-surface text-sm font-extrabold text-ink"
+                            : "bg-tray text-xs font-bold text-ink-muted/75"
                         }`}
                       >
-                        {hintText ? `「${hintText}」` : `カード${i + 1}: 未入力`}
+                        {hintText || `カード${i + 1}: 未入力`}
                       </span>
                     );
                   })}
