@@ -61,14 +61,17 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
     };
   }, []);
 
+  const latestRevealed = room.revealedCards[room.revealedCards.length - 1];
+  const latestRevealedId = latestRevealed?.cardId;
+  const latestRevealedIsMistake = latestRevealed?.isMistake;
+
   // 1枚オープンごとの成功・ミスフラッシュ演出
   useEffect(() => {
-    if (room.status !== "revealing" || room.revealedCards.length === 0) return;
-    const latest = room.revealedCards[room.revealedCards.length - 1];
-    setFlashType(latest.isMistake ? "mistake" : "success");
+    if (room.status !== "revealing" || !latestRevealedId) return;
+    setFlashType(latestRevealedIsMistake ? "mistake" : "success");
     const timer = window.setTimeout(() => setFlashType(null), 550);
     return () => window.clearTimeout(timer);
-  }, [room.status, room.revealedCards.length]);
+  }, [room.status, latestRevealedId, latestRevealedIsMistake]);
 
   const stagedSet = new Set(room.stagedCards.map((c) => c.cardId));
   const mySecretCards =
@@ -364,7 +367,9 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                 className="pop-button bg-primary text-white px-4 py-2 text-xs sm:text-sm flex items-center gap-1.5"
               >
                 <Sparkles className="w-4 h-4"/>
-                次の1枚をめくる
+                {room.revealedCards.length >= room.stagedCards.length
+                  ? "結果画面へ..."
+                  : "次の1枚をめくる"}
               </button>
             </div>
           </div>

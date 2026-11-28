@@ -14,9 +14,11 @@ import { useRoom } from "@/hooks/useRoom";
 import { SPRING } from "@/lib/motion";
 import { joinRoom } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
+import type { RoomStatus } from "@/types/game";
 
 const NAME_KEY = "1to99_player_name";
 const LAST_ROOM_KEY = "1to99_last_room_id";
+const FINAL_REVEAL_HOLD_MS = 1500;
 
 export default function RoomPage() {
   const params = useParams<{ roomId: string }>();
@@ -27,10 +29,10 @@ export default function RoomPage() {
   const [joinName, setJoinName] = useState("");
   const [joining, setJoining] = useState(false);
   const [copiedType, setCopiedType] = useState<"code" | "url" | null>(null);
+  const [settledStatus, setSettledStatus] = useState<RoomStatus | null>(null);
 
   const initializedSoundRef = useRef(false);
   const prevPlayedLen = useRef<number>(0);
-  const prevStatus = useRef<string | null>(null);
 
   useEffect(() => {
     setJoinName(localStorage.getItem(NAME_KEY) ?? "");
@@ -44,7 +46,6 @@ export default function RoomPage() {
     if (!initializedSoundRef.current) {
       initializedSoundRef.current = true;
       prevPlayedLen.current = currentLen;
-      prevStatus.current = room.status;
       return;
     }
 
@@ -56,17 +57,21 @@ export default function RoomPage() {
         sound.playPop();
       }
     }
-    if (
-      (prevStatus.current === "playing" || prevStatus.current === "revealing") &&
-      room.status === "result"
-    ) {
-      if (!room.isDefeated && room.life > 0) {
-        sound.playClear();
-      }
-    }
     prevPlayedLen.current = currentLen;
-    prevStatus.current = room.status;
   }, [room]);
+
+  const roomStatus = room?.status ?? null;
+
+  useEffect(() => {
+    if (!roomStatus) return;
+    if (settledStatus === "revealing" && roomStatus === "result") {
+      const timer = window.setTimeout(() => {
+        setSettledStatus("result");
+      }, FINAL_REVEAL_HOLD_MS);
+      return () => window.clearTimeout(timer);
+    }
+    setSettledStatus(roomStatus);
+  }, [roomStatus, settledStatus]);
 
   const handleCopy = async (type: "code" | "url") => {
     const text = type === "code" ? roomId : window.location.href;
@@ -162,6 +167,10 @@ export default function RoomPage() {
     );
   }
 
+  const effectiveStatus: RoomStatus =
+    settledStatus === "revealing" && room.status === "result" ? "revealing" : room.status;
+  const displayRoom = effectiveStatus === room.status ? room : { ...room, status: effectiveStatus };
+
   return (
     <div className="min-h-dvh flex flex-col">
       <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur-sm border-b-[3px] border-ink">
@@ -207,35 +216,35 @@ export default function RoomPage() {
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-5">
         <AnimatePresence mode="wait">
           <motion.div
-            key={room.status}
+            key={effectiveStatus}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={SPRING.gentle}
           >
-            {room.status === "lobby" && (
+            {effectiveStatus === "lobby" && (
               <LobbyView
                 roomId={roomId}
                 uid={uid}
-                room={room}
+                room={displayRoom}
                 players={players}
                 topics={topics}
                 isHost={isHost}
               />
             )}
-            {(room.status === "playing" || room.status === "revealing") && (
+            {(effectiveStatus === "playing" || effectiveStatus === "revealing") && (
               <PlayingView
                 roomId={roomId}
                 uid={uid}
-                room={room}
+                room={displayRoom}
                 players={players}
                 me={me}
                 secret={secret}
                 isHost={isHost}
               />
             )}
-            {room.status === "result" && (
-              <ResultView roomId={roomId} room={room} isHost={isHost} />
+            {effectiveStatus === "result" && (
+              <ResultView roomId={roomId} room={displayRoom} isHost={isHost} />
             )}
           </motion.div>
         </AnimatePresence>
