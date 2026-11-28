@@ -21,8 +21,8 @@ class SoundEngine {
   }
 
   isMuted(): boolean {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem(MUTE_KEY) === "true";
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem(MUTE_KEY) !== "false";
   }
 
   setMuted(muted: boolean): void {

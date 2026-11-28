@@ -5,7 +5,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { sound } from "@/lib/sound";
 
 export function SoundToggle() {
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
 
   useEffect(() => {
     setMuted(sound.isMuted());
