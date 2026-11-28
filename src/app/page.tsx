@@ -3,29 +3,60 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { ArrowRight, Plus, RotateCw } from "lucide-react";
+import { ArrowRight, Plus } from "lucide-react";
 import { SoundToggle } from "@/components/common/SoundToggle";
 import { useAnonymousAuth } from "@/hooks/useAnonymousAuth";
 import { SPRING } from "@/lib/motion";
-import { createRoom, joinRoom } from "@/lib/roomActions";
+import { checkActiveMembership, createRoom, joinRoom } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
 
 const NAME_KEY = "1to99_player_name";
-const LAST_ROOM_KEY = "1to99_last_room_id";
+const ACTIVE_ROOM_KEY = "1to99_active_room_id";
+const LEGACY_LAST_ROOM_KEY = "1to99_last_room_id";
 
 export default function HomePage() {
   const router = useRouter();
   const { uid, loading: authLoading } = useAnonymousAuth();
   const [name, setName] = useState("");
   const [roomCode, setRoomCode] = useState("");
-  const [lastRoomId, setLastRoomId] = useState<string | null>(null);
+  const [checkingActiveRoom, setCheckingActiveRoom] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setName(localStorage.getItem(NAME_KEY) ?? "");
-    setLastRoomId(localStorage.getItem(LAST_ROOM_KEY));
+    localStorage.removeItem(LEGACY_LAST_ROOM_KEY);
   }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+    const activeRoomId = localStorage.getItem(ACTIVE_ROOM_KEY);
+    if (!uid || !activeRoomId) {
+      setCheckingActiveRoom(false);
+      return;
+    }
+
+    let cancelled = false;
+    void checkActiveMembership(activeRoomId, uid)
+      .then((isActive) => {
+        if (cancelled) return;
+        if (isActive) {
+          router.replace(`/room/${activeRoomId}`);
+        } else {
+          localStorage.removeItem(ACTIVE_ROOM_KEY);
+          setCheckingActiveRoom(false);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        localStorage.removeItem(ACTIVE_ROOM_KEY);
+        setCheckingActiveRoom(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, uid, router]);
 
   const saveName = (value: string) => {
     setName(value);
@@ -42,7 +73,7 @@ export default function HomePage() {
     setError(null);
     try {
       const id = await createRoom(uid, name);
-      localStorage.setItem(LAST_ROOM_KEY, id);
+      localStorage.setItem(ACTIVE_ROOM_KEY, id);
       sound.playSuccess();
       router.push(`/room/${id}`);
     } catch (e) {
@@ -79,7 +110,7 @@ export default function HomePage() {
         setBusy(false);
         return;
       }
-      localStorage.setItem(LAST_ROOM_KEY, code);
+      localStorage.setItem(ACTIVE_ROOM_KEY, code);
       sound.playPop();
       router.push(`/room/${code}`);
     } catch (e) {
@@ -88,6 +119,14 @@ export default function HomePage() {
       setBusy(false);
     }
   };
+
+  if (checkingActiveRoom) {
+    return (
+      <main className="min-h-dvh flex items-center justify-center font-bold text-ink-muted">
+        参加中のルームを確認中...
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-dvh flex flex-col items-center justify-center p-4 sm:p-6">
@@ -171,18 +210,6 @@ export default function HomePage() {
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
-
-          {lastRoomId && (
-            <button
-              type="button"
-              disabled={authLoading || busy}
-              onClick={() => handleJoin(lastRoomId)}
-              className="w-full text-xs font-extrabold text-brand hover:underline flex items-center justify-center gap-1 pt-1"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              前回のルーム（{lastRoomId}）へ戻る
-            </button>
-          )}
         </div>
       </motion.div>
     </main>

@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Copy, Home, Link2 } from "lucide-react";
+import { Check, Copy, Home, Link2, LogOut } from "lucide-react";
 import { SoundToggle } from "@/components/common/SoundToggle";
 import { PlayingView } from "@/components/game/PlayingView";
 import { LobbyView } from "@/components/lobby/LobbyView";
@@ -12,15 +12,16 @@ import { ResultView } from "@/components/result/ResultView";
 import { useAnonymousAuth } from "@/hooks/useAnonymousAuth";
 import { useRoom } from "@/hooks/useRoom";
 import { SPRING } from "@/lib/motion";
-import { joinRoom } from "@/lib/roomActions";
+import { joinRoom, leaveRoom } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
 import type { RoomStatus } from "@/types/game";
 
 const NAME_KEY = "1to99_player_name";
-const LAST_ROOM_KEY = "1to99_last_room_id";
+const ACTIVE_ROOM_KEY = "1to99_active_room_id";
 const FINAL_REVEAL_HOLD_MS = 1500;
 
 export default function RoomPage() {
+  const router = useRouter();
   const params = useParams<{ roomId: string }>();
   const roomId = (params.roomId ?? "").toUpperCase();
   const { uid, loading: authLoading } = useAnonymousAuth();
@@ -28,6 +29,7 @@ export default function RoomPage() {
 
   const [joinName, setJoinName] = useState("");
   const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [copiedType, setCopiedType] = useState<"code" | "url" | null>(null);
   const [settledStatus, setSettledStatus] = useState<RoomStatus | null>(null);
 
@@ -36,8 +38,20 @@ export default function RoomPage() {
 
   useEffect(() => {
     setJoinName(localStorage.getItem(NAME_KEY) ?? "");
-    if (roomId) localStorage.setItem(LAST_ROOM_KEY, roomId);
-  }, [roomId]);
+  }, []);
+
+  useEffect(() => {
+    if (leaving) return;
+    if (notFound || me?.role === "kicked") {
+      if (localStorage.getItem(ACTIVE_ROOM_KEY) === roomId) {
+        localStorage.removeItem(ACTIVE_ROOM_KEY);
+      }
+      return;
+    }
+    if (roomId && me) {
+      localStorage.setItem(ACTIVE_ROOM_KEY, roomId);
+    }
+  }, [roomId, me, notFound, leaving]);
 
   useEffect(() => {
     if (!room) return;
@@ -87,10 +101,32 @@ export default function RoomPage() {
     setJoining(true);
     localStorage.setItem(NAME_KEY, joinName.trim());
     try {
-      await joinRoom(roomId, uid, joinName.trim());
-      sound.playSuccess();
+      const result = await joinRoom(roomId, uid, joinName.trim());
+      if (result === "joined" || result === "spectator") {
+        localStorage.setItem(ACTIVE_ROOM_KEY, roomId);
+        sound.playSuccess();
+      }
     } finally {
       setJoining(false);
+    }
+  };
+
+  const handleLeave = async () => {
+    if (!uid || leaving) return;
+    const message =
+      room?.status === "playing" || room?.status === "revealing"
+        ? "プレイ中ですが、このルームから退室しますか？"
+        : "このルームから退室しますか？";
+    if (!window.confirm(message)) return;
+
+    setLeaving(true);
+    localStorage.removeItem(ACTIVE_ROOM_KEY);
+    try {
+      await leaveRoom(roomId, uid);
+      sound.playUndo();
+      router.replace("/");
+    } catch {
+      setLeaving(false);
     }
   };
 
@@ -175,9 +211,9 @@ export default function RoomPage() {
     <div className="min-h-dvh flex flex-col">
       <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur-sm border-b-[3px] border-ink">
         <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-          <Link href="/" className="shrink-0">
+          <div className="shrink-0 select-none">
             <img src="/logo.svg" alt="1to 99" className="h-8 sm:h-9 w-auto" />
-          </Link>
+          </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
@@ -209,6 +245,17 @@ export default function RoomPage() {
             </button>
 
             <SoundToggle />
+
+            <button
+              type="button"
+              disabled={leaving}
+              onClick={handleLeave}
+              aria-label="ルームから退室する"
+              className="pop-chip bg-surface px-2.5 py-1.5 text-xs font-extrabold text-danger flex items-center gap-1"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{leaving ? "退室中..." : "退室"}</span>
+            </button>
           </div>
         </div>
       </header>

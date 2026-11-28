@@ -5,6 +5,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  orderBy,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -135,6 +137,68 @@ export async function joinRoom(
   });
 
   return role === "spectator" ? "spectator" : "joined";
+}
+
+export async function checkActiveMembership(roomId: string, uid: string): Promise<boolean> {
+  const code = roomId.trim().toUpperCase();
+  if (!code) return false;
+  const [roomSnap, playerSnap] = await Promise.all([
+    getDoc(doc(db, "rooms", code)),
+    getDoc(doc(db, "rooms", code, "players", uid)),
+  ]);
+  if (!roomSnap.exists() || !playerSnap.exists()) return false;
+  const player = playerSnap.data() as PlayerDoc;
+  return player.role !== "kicked";
+}
+
+export async function leaveRoom(roomId: string, uid: string): Promise<void> {
+  const roomRef = doc(db, "rooms", roomId);
+  const playerRef = doc(db, "rooms", roomId, "players", uid);
+
+  const playersSnap = await getDocs(
+    query(collection(db, "rooms", roomId, "players"), orderBy("joinedAt", "asc"))
+  );
+  const nextHostCandidate = playersSnap.docs
+    .map((d) => d.data() as PlayerDoc)
+    .find((p) => p.uid !== uid && p.role !== "kicked");
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, playerSnap] = await Promise.all([tx.get(roomRef), tx.get(playerRef)]);
+    if (!roomSnap.exists()) return;
+
+    const room = roomSnap.data() as RoomDoc;
+    const player = playerSnap.exists() ? (playerSnap.data() as PlayerDoc) : null;
+    const revealedSet = new Set(room.revealedCards.map((c) => c.cardId));
+
+    const unrevealedOfLeaver = new Set(
+      (player?.cardIds ?? []).filter((id) => !revealedSet.has(id))
+    );
+    const nextActiveUids = (room.activeUids ?? []).filter((id) => id !== uid);
+    const nextActiveCardIds = (room.activeCardIds ?? []).filter(
+      (id) => !unrevealedOfLeaver.has(id)
+    );
+    const nextStagedCards =
+      room.status === "playing"
+        ? room.stagedCards.filter((c) => c.uid !== uid)
+        : room.stagedCards;
+
+    if (playerSnap.exists()) {
+      tx.delete(playerRef);
+    }
+
+    const roomUpdates: Record<string, unknown> = {
+      activeUids: nextActiveUids,
+      activeCardIds: nextActiveCardIds,
+      stagedCards: nextStagedCards,
+      expiresAt: getExpiresAt(),
+    };
+
+    if (room.hostUid === uid && nextHostCandidate) {
+      roomUpdates.hostUid = nextHostCandidate.uid;
+    }
+
+    tx.update(roomRef, roomUpdates);
+  });
 }
 
 export async function updateRoomSettings(roomId: string, settings: RoomSettings): Promise<void> {
