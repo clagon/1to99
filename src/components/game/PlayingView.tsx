@@ -141,10 +141,10 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
       <section className="pop-card p-4 sm:p-5 bg-secondary">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2">
-            <span className="pop-chip bg-surface px-3 py-0.5 text-xs font-extrabold">
+            <span className="pop-badge bg-surface px-3 py-0.5 text-xs font-extrabold">
               ROUND {room.roundId}
             </span>
-            <span className="pop-chip bg-ink text-white px-3 py-0.5 text-xs font-extrabold">
+            <span className="pop-badge bg-ink text-white px-3 py-0.5 text-xs font-extrabold">
               {room.status === "playing" ? "① 並び順を相談中" : "② 1枚ずつオープン中"}
             </span>
           </div>
@@ -292,7 +292,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                             void reorderStagedCard(roomId, idx, -1);
                           }}
                           aria-label="前へ移動"
-                          className="cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded-lg bg-tray border border-ink hover:bg-secondary"
+                          className="cursor-pointer disabled:opacity-30 disabled:pointer-events-none p-1 rounded-lg bg-tray border border-ink enabled:hover:bg-secondary"
                         >
                           <ArrowLeft className="w-3.5 h-3.5"/>
                         </button>
@@ -304,7 +304,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                             void reorderStagedCard(roomId, idx, 1);
                           }}
                           aria-label="後ろへ移動"
-                          className="cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded-lg bg-tray border border-ink hover:bg-secondary"
+                          className="cursor-pointer disabled:opacity-30 disabled:pointer-events-none p-1 rounded-lg bg-tray border border-ink enabled:hover:bg-secondary"
                         >
                           <ArrowRight className="w-3.5 h-3.5"/>
                         </button>

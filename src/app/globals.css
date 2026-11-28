@@ -91,6 +91,14 @@ body {
     box-shadow: var(--shadow-pop-sm);
   }
 
+  .pop-badge {
+    border: 2px solid var(--color-ink);
+    border-radius: 9999px;
+    box-shadow: var(--shadow-pop-sm);
+    cursor: default;
+    user-select: none;
+  }
+
   .pop-chip {
     border: 2px solid var(--color-ink);
     border-radius: 9999px;
