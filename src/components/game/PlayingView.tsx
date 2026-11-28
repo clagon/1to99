@@ -23,9 +23,8 @@ import {
   beginReveal,
   kickPlayer,
   reorderStagedCard,
-  revealNextCard,
+  revealCard,
   stageCard,
-  undoLastReveal,
   unstageCard,
   updateCardHint,
 } from "@/lib/roomActions";
@@ -75,6 +74,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   }, [room.status, latestRevealedId, latestRevealedIsMistake]);
 
   const stagedSet = new Set(room.stagedCards.map((c) => c.cardId));
+  const revealedByCardId = new Map(room.revealedCards.map((c) => [c.cardId, c]));
   const mySecretCards =
     secret && secret.roundId === room.roundId ? secret.cards : [];
 
@@ -379,61 +379,23 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
         </section>
       )}
 
-      {/* 1枚ずつオープンステージ（revealing時） */}
+      {/* 答え合わせオープンステージ（revealing時） */}
       {room.status === "revealing" && (
         <section className="pop-card p-4 sm:p-5 bg-tray">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-base font-extrabold flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-brand"/>
-                答え合わせオープン
-                <span className="text-xs font-bold text-ink-muted">
-                  （{room.revealedCards.length} / {room.stagedCards.length} 枚）
-                </span>
-              </h2>
-              <p className="text-xs text-ink-muted/85">
-                左から順番に1枚ずつめくって数字を確認します
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="text-base font-extrabold flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-brand"/>
+              答え合わせオープン
+              <span className="text-xs font-bold text-ink-muted">
+                （{room.revealedCards.length} / {room.stagedCards.length} 枚）
+              </span>
+            </h2>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
-                type="button"
-                disabled={busyAction || room.revealedCards.length === 0}
-                onClick={async () => {
-                  setBusyAction(true);
-                  try {
-                    await undoLastReveal(roomId);
-                    sound.playUndo();
-                  } finally {
-                    setBusyAction(false);
-                  }
-                }}
-                className="pop-chip shrink-0 bg-surface px-3 py-2 text-xs font-extrabold flex items-center gap-1"
-              >
-                <RotateCcw className="w-3.5 h-3.5"/>
-                1枚伏せる
-              </button>
-
-              <button
-                type="button"
-                disabled={busyAction || room.revealedCards.length >= room.stagedCards.length}
-                onClick={async () => {
-                  setBusyAction(true);
-                  try {
-                    await revealNextCard(roomId);
-                  } finally {
-                    setBusyAction(false);
-                  }
-                }}
-                className="pop-button flex-1 sm:flex-initial justify-center bg-primary text-white px-4 py-2 text-xs sm:text-sm flex items-center gap-1.5"
-              >
-                <Sparkles className="w-4 h-4"/>
-                {room.revealedCards.length >= room.stagedCards.length
-                  ? "結果画面へ..."
-                  : "次の1枚をめくる"}
-              </button>
-            </div>
+            {room.revealedCards.length >= room.stagedCards.length && (
+              <span className="pop-badge bg-secondary text-ink px-3 py-1 text-xs font-extrabold">
+                結果画面へ...
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2 mb-3 text-[11px] sm:text-xs font-extrabold select-none">
@@ -448,22 +410,23 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
 
           <div className="flex flex-wrap gap-3">
             {room.stagedCards.map((item, idx) => {
-              const revealed = room.revealedCards[idx];
-              const isNext = idx === room.revealedCards.length;
+              const revealed = revealedByCardId.get(item.cardId);
+              const isMine = item.uid === uid;
+              const canReveal = !busyAction && (isMine || isHost);
 
               if (!revealed) {
-                return (
-                  <div
-                    key={item.cardId}
-                    className={`w-[116px] sm:w-[128px] h-[148px] rounded-2xl border-[3px] border-ink p-2.5 flex flex-col items-center justify-between text-center ${
-                      isNext
-                        ? "bg-secondary/40 shadow-[0_5px_0_#1E1B2E] ring-2 ring-brand"
-                        : "bg-surface/80 opacity-80 shadow-[0_3px_0_#1E1B2E]"
-                    }`}
-                  >
-                    <span className="bg-ink text-white font-display text-xs font-bold px-2 py-0.5 rounded-full">
-                      #{idx + 1}
-                    </span>
+                const cardBody = (
+                  <>
+                    <div className="flex items-center gap-1">
+                      <span className="bg-ink text-white font-display text-xs font-bold px-2 py-0.5 rounded-full">
+                        #{idx + 1}
+                      </span>
+                      {isMine && (
+                        <span className="bg-brand text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">
+                          あなた
+                        </span>
+                      )}
+                    </div>
                     <div className="w-full">
                       <p className="font-display text-2xl font-extrabold text-ink-muted/70">?</p>
                       <p
@@ -479,9 +442,47 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         {item.playerName}
                       </p>
                     </div>
-                    <span className="text-[10px] font-extrabold text-brand">
-                      {isNext ? "次をめくる！" : "待機中"}
+                    <span
+                      className={`text-[10px] font-extrabold ${
+                        canReveal ? "text-primary" : "text-ink-muted"
+                      }`}
+                    >
+                      {canReveal ? "タップでオープン" : "待機中"}
                     </span>
+                  </>
+                );
+
+                if (canReveal) {
+                  return (
+                    <button
+                      key={item.cardId}
+                      type="button"
+                      disabled={busyAction}
+                      onClick={async () => {
+                        setBusyAction(true);
+                        try {
+                          await revealCard(roomId, item.cardId, uid);
+                        } finally {
+                          setBusyAction(false);
+                        }
+                      }}
+                      className={`w-[120px] sm:w-[132px] h-[156px] rounded-2xl border-[3px] border-ink p-2.5 flex flex-col items-center justify-between text-center cursor-pointer transition-transform hover:-translate-y-1 active:translate-y-0.5 shadow-[0_5px_0_#1E1B2E] ${
+                        isMine
+                          ? "bg-secondary/50 ring-2 ring-brand"
+                          : "bg-secondary/35 ring-2 ring-primary/60"
+                      }`}
+                    >
+                      {cardBody}
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={item.cardId}
+                    className="w-[120px] sm:w-[132px] h-[156px] rounded-2xl border-[3px] border-ink p-2.5 flex flex-col items-center justify-between text-center bg-surface/80 opacity-80 shadow-[0_3px_0_#1E1B2E]"
+                  >
+                    {cardBody}
                   </div>
                 );
               }
@@ -496,7 +497,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                       : { rotateY: 0, scale: [1.12, 1] }
                   }
                   transition={SPRING.bouncy}
-                  className={`relative w-[116px] sm:w-[128px] h-[148px] rounded-2xl border-[3px] border-ink shadow-[0_5px_0_#1E1B2E] p-2.5 flex flex-col items-center justify-between text-center ${getNumberToneClass(
+                  className={`relative w-[120px] sm:w-[132px] h-[156px] rounded-2xl border-[3px] border-ink shadow-[0_5px_0_#1E1B2E] p-2.5 flex flex-col items-center justify-between text-center ${getNumberToneClass(
                     revealed.value
                   )}`}
                 >

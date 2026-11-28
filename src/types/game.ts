@@ -18,6 +18,7 @@ export interface StagedCard {
 }
 
 export interface RevealedCard extends StagedCard {
+  stagedIndex?: number;
   isMistake: boolean;
   lifeDecremented: boolean;
   revealedAt: number;

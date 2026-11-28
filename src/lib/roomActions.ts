@@ -441,7 +441,11 @@ export async function beginReveal(roomId: string): Promise<void> {
   });
 }
 
-export async function revealNextCard(roomId: string): Promise<void> {
+export async function revealCard(
+  roomId: string,
+  cardId: string,
+  actorUid: string
+): Promise<void> {
   const roomRef = doc(db, "rooms", roomId);
 
   await runTransaction(db, async (tx) => {
@@ -450,18 +454,30 @@ export async function revealNextCard(roomId: string): Promise<void> {
     const room = snap.data() as RoomDoc;
     if (room.status !== "revealing") return;
 
-    const nextIndex = room.revealedCards.length;
-    const target = room.stagedCards[nextIndex];
-    if (!target) return;
+    const targetIndex = room.stagedCards.findIndex((c) => c.cardId === cardId);
+    if (targetIndex < 0) return;
+    const target = room.stagedCards[targetIndex];
 
-    const prevRevealed = room.revealedCards[nextIndex - 1];
-    const isMistake = prevRevealed ? target.value < prevRevealed.value : false;
+    // 本人またはホストのみオープン可能
+    if (actorUid !== target.uid && actorUid !== room.hostUid) return;
+    if (room.revealedCards.some((c) => c.cardId === cardId)) return;
+
+    const stagedIndexById = new Map(room.stagedCards.map((c, idx) => [c.cardId, idx]));
+    const isMistake = room.revealedCards.some((revealed) => {
+      const rIdx = revealed.stagedIndex ?? stagedIndexById.get(revealed.cardId) ?? -1;
+      if (rIdx < 0) return false;
+      if (rIdx < targetIndex && revealed.value > target.value) return true;
+      if (rIdx > targetIndex && revealed.value < target.value) return true;
+      return false;
+    });
+
     const lifeDecremented = isMistake && room.life > 0;
     const nextLife = lifeDecremented ? room.life - 1 : room.life;
     const nextIsDefeated = room.isDefeated || nextLife === 0;
 
     const revealedItem: RevealedCard = {
       ...target,
+      stagedIndex: targetIndex,
       isMistake,
       lifeDecremented,
       revealedAt: Date.now(),
@@ -475,29 +491,6 @@ export async function revealNextCard(roomId: string): Promise<void> {
       life: nextLife,
       isDefeated: nextIsDefeated,
       status: finishedAll ? "result" : "revealing",
-      expiresAt: getExpiresAt(),
-    });
-  });
-}
-
-export async function undoLastReveal(roomId: string): Promise<void> {
-  const roomRef = doc(db, "rooms", roomId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(roomRef);
-    if (!snap.exists()) return;
-    const room = snap.data() as RoomDoc;
-    if (room.revealedCards.length === 0) return;
-
-    const last = room.revealedCards[room.revealedCards.length - 1];
-    const nextRevealed = room.revealedCards.slice(0, -1);
-    const nextLife = last.lifeDecremented ? room.life + 1 : room.life;
-
-    tx.update(roomRef, {
-      revealedCards: nextRevealed,
-      life: nextLife,
-      isDefeated: nextLife === 0,
-      status: "revealing",
       expiresAt: getExpiresAt(),
     });
   });

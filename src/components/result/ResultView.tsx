@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowUpDown, Heart, PartyPopper, RotateCcw, Skull, Sparkles } from "lucide-react";
+import { ArrowUpDown, Heart, PartyPopper, Skull, Sparkles } from "lucide-react";
 import { getNumberToneClass, SPRING } from "@/lib/motion";
-import { backToLobby, undoLastReveal } from "@/lib/roomActions";
+import { backToLobby } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
-import type { RoomDoc } from "@/types/game";
+import type { RevealedCard, RoomDoc } from "@/types/game";
 
 interface Props {
   roomId: string;
@@ -21,7 +21,13 @@ export function ResultView({ roomId, room, isHost }: Props) {
   const [loading, setLoading] = useState(false);
 
   const cleared = !room.isDefeated && room.life > 0;
-  const cards = room.revealedCards;
+  const revealedById = new Map(room.revealedCards.map((c) => [c.cardId, c]));
+  const cards: RevealedCard[] =
+    room.stagedCards.length > 0
+      ? room.stagedCards
+          .map((s) => revealedById.get(s.cardId))
+          .filter((c): c is RevealedCard => Boolean(c))
+      : room.revealedCards;
   const mistakeCount = cards.filter((c) => c.isMistake).length;
 
   useEffect(() => {
@@ -138,19 +144,6 @@ export function ResultView({ roomId, room, isHost }: Props) {
             結果一覧（{cards.length}枚）
           </h3>
           <div className="flex items-center gap-2">
-            {cards.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playUndo();
-                  void undoLastReveal(roomId);
-                }}
-                className="pop-chip bg-surface px-3 py-1 text-xs font-extrabold flex items-center gap-1"
-              >
-                <RotateCcw className="w-3.5 h-3.5"/>
-                最後の1枚を伏せる
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -160,7 +153,7 @@ export function ResultView({ roomId, room, isHost }: Props) {
               className="pop-chip bg-secondary px-3 py-1 text-xs font-extrabold flex items-center gap-1"
             >
               <ArrowUpDown className="w-3.5 h-3.5"/>
-              {sortByValue ? "めくった順に戻す" : "正しい順（小さい→大きい）"}
+              {sortByValue ? "並んだ順に戻す" : "正しい順（小さい→大きい）"}
             </button>
           </div>
         </div>
@@ -170,7 +163,7 @@ export function ResultView({ roomId, room, isHost }: Props) {
             ▲ 小さい (1)
           </span>
           <span className="text-ink-muted">
-            {sortByValue ? "数字の小さい順に並び替え中" : "めくった順（上から小さい予想）"}
+            {sortByValue ? "数字の小さい順に並び替え中" : "並んだ順（上から小さい予想）"}
           </span>
         </div>
 
