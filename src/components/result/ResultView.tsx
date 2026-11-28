@@ -88,9 +88,18 @@ export function ResultView({ roomId, room, isHost }: Props) {
               )}
             </div>
             <div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-none">
-                {cleared ? "ALL CLEAR!!" : "FAILED..."}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center border-2 border-ink rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                    cleared ? "bg-secondary text-ink" : "bg-danger text-white"
+                  }`}
+                >
+                  {cleared ? "成功！" : "失敗…"}
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-none">
+                  {cleared ? "ALL CLEAR!!" : "FAILED..."}
+                </h2>
+              </div>
               <p className="text-xs sm:text-sm font-bold opacity-90 mt-1">
                 {cleared
                   ? mistakeCount === 0
