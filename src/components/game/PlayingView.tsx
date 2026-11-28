@@ -206,7 +206,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                 並び順レーン（{room.stagedCards.length} / {room.activeCardIds.length} 枚提出済）
               </h2>
               <p className="text-xs text-ink-muted">
-                小さい順に並べてから、全員でオープンしよう！
+                左が小さく、右が大きくなるように並べてオープンしよう！
               </p>
             </div>
 
@@ -237,6 +237,16 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
               未提出のカードがありますが、途中までの並びでオープンすることもできます。
             </p>
           )}
+
+          <div className="flex items-center gap-2 mb-3 text-[11px] sm:text-xs font-extrabold select-none">
+            <span className="inline-flex items-center bg-num-cool/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5 shrink-0">
+              ← 小さい (1)
+            </span>
+            <div className="flex-1 h-1 rounded-full bg-gradient-to-r from-num-cool via-num-warm to-num-hot border border-ink/20" />
+            <span className="inline-flex items-center bg-num-hot/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5 shrink-0">
+              大きい (99) →
+            </span>
+          </div>
 
           {room.stagedCards.length === 0 ? (
             <div className="text-center py-8 text-sm font-bold text-ink-muted border-2 border-dashed border-border-soft rounded-2xl bg-canvas/70">
@@ -370,6 +380,16 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                   : "次の1枚をめくる"}
               </button>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 mb-3 text-[11px] sm:text-xs font-extrabold select-none">
+            <span className="inline-flex items-center bg-num-cool/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5 shrink-0">
+              ← 小さい (1)
+            </span>
+            <div className="flex-1 h-1 rounded-full bg-gradient-to-r from-num-cool via-num-warm to-num-hot border border-ink/20" />
+            <span className="inline-flex items-center bg-num-hot/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5 shrink-0">
+              大きい (99) →
+            </span>
           </div>
 
           <div className="flex flex-wrap gap-3">

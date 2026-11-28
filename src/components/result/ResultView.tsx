@@ -83,7 +83,7 @@ export function ResultView({ roomId, room, isHost }: Props) {
         </h2>
         <p className="text-sm sm:text-base font-bold opacity-95">
           {cleared
-            ? `ライフ ${room.life} 残しで完璧な昇順クリア！`
+            ? `ライフ ${room.life} 残しで小さい順にパーフェクトクリア！`
             : "ライフが尽きて失敗！でも順番と理由を振り返って次へ活かそう"}
         </p>
         {room.currentTopic && (
@@ -122,9 +122,18 @@ export function ResultView({ roomId, room, isHost }: Props) {
               className="pop-chip bg-secondary px-3 py-1 text-xs font-extrabold flex items-center gap-1"
             >
               <ArrowUpDown className="w-3.5 h-3.5"/>
-              {sortByValue ? "めくった順に戻す" : "正しい昇順で見る"}
+              {sortByValue ? "めくった順に戻す" : "正しい順（小さい→大きい）"}
             </button>
           </div>
+        </div>
+
+        <div className="flex items-center gap-2 mb-2.5 text-[11px] font-extrabold select-none">
+          <span className="inline-flex items-center bg-num-cool/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5">
+            ▲ 小さい (1)
+          </span>
+          <span className="text-ink-muted">
+            {sortByValue ? "数字の小さい順に並び替え中" : "めくった順（上から小さい予想）"}
+          </span>
         </div>
 
         <div className="space-y-2.5">
@@ -160,6 +169,12 @@ export function ResultView({ roomId, room, isHost }: Props) {
               )}
             </motion.div>
           ))}
+        </div>
+
+        <div className="flex items-center gap-2 mt-2.5 text-[11px] font-extrabold select-none">
+          <span className="inline-flex items-center bg-num-hot/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5">
+            ▼ 大きい (99)
+          </span>
         </div>
 
         <div className="mt-6">
