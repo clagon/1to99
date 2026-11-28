@@ -17,6 +17,11 @@ const fredoka = Fredoka({
 export const metadata: Metadata = {
   title: "1to 99 | 価値観すり合わせ協力ボードゲーム",
   description: "1〜99の数字を言葉で例えて小さい順に出し合うオンライン・対面対応パーティーゲーム",
+  icons: {
+    icon: [{ url: "/favicon.png", type: "image/png" }],
+    shortcut: "/favicon.png",
+    apple: "/favicon.png",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
