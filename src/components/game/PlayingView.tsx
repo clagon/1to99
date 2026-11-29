@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { MobileReorderCard } from "@/components/game/MobileReorderCard";
+import { useWebMcpTools } from "@/hooks/useWebMcpTools";
 import { CARD_VARIANTS, getNumberToneClass, SPRING } from "@/lib/motion";
 import {
   backToLobby,
@@ -32,6 +33,7 @@ import {
   updateCardHint,
 } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
+import type { WebMcpToolDefinition } from "@/lib/webmcp";
 import type { PlayerDoc, RevealedCard, RoomDoc, SecretDoc, StagedCard } from "@/types/game";
 
 interface Props {
@@ -114,6 +116,121 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   const allStaged =
     room.activeCardIds.length > 0 &&
     room.activeCardIds.every((id) => stagedSet.has(id));
+
+  const playingTools: WebMcpToolDefinition[] = [
+    {
+      name: "get_game_state",
+      description:
+        "プレイ中のルーム状態（お題、残りライフ、参加プレイヤー、場に出ているカードのヒント一覧）を取得します。他プレイヤーの数字は含まれません。",
+      inputSchema: {
+        type: "object",
+        properties: {},
+      },
+      annotations: { readOnlyHint: true },
+      execute: async () => ({
+        roomId,
+        roundId: room.roundId,
+        status: room.status,
+        currentTopic: room.currentTopic,
+        life: displayLife,
+        maxLife: room.settings.maxLife,
+        isSpectator,
+        totalActiveCards: room.activeCardIds.length,
+        activePlayers: activePlayers.map((p) => ({
+          uid: p.uid,
+          name: p.name,
+        })),
+        stagedCards: stagedCards.map((c) => ({
+          cardId: c.cardId,
+          uid: c.uid,
+          playerName: c.playerName,
+          hint: c.hint,
+        })),
+      }),
+    },
+    ...(!isSpectator
+      ? ([
+          {
+            name: "get_my_hand",
+            description:
+              "現在のラウンドで自分に配られた手札（カードID、数字、入力済みヒント、場に出ているか）を取得します。",
+            inputSchema: {
+              type: "object",
+              properties: {},
+            },
+            annotations: { readOnlyHint: true },
+            execute: async () => ({
+              currentTopic: room.currentTopic,
+              cards: mySecretCards.map((card) => ({
+                cardId: card.cardId,
+                value: card.value,
+                hint: localHints[card.cardId] ?? me?.hints?.[card.cardId] ?? "",
+                isStaged: stagedSet.has(card.cardId),
+              })),
+            }),
+          },
+          {
+            name: "set_card_hint",
+            description:
+              "自分の手札カードにヒントメモ（たとえ言葉）を設定します。すでに場に出ているカードは変更できません。",
+            inputSchema: {
+              type: "object",
+              properties: {
+                cardId: {
+                  type: "string",
+                  description: "ヒントを設定する自分のカードID（get_my_hand で取得）。",
+                },
+                hint: {
+                  type: "string",
+                  description: "設定するヒントメモ（最大60文字）。",
+                },
+              },
+              required: ["cardId", "hint"],
+            },
+            execute: async (input) => {
+              const cardId =
+                typeof input.cardId === "string" ? input.cardId.trim() : "";
+              if (!cardId) {
+                return { ok: false, message: "cardId を指定してください。" };
+              }
+              const isMine = mySecretCards.some((c) => c.cardId === cardId);
+              if (!isMine) {
+                return {
+                  ok: false,
+                  message: "指定されたカードは自分の手札に見つかりませんでした。",
+                };
+              }
+              if (stagedSet.has(cardId)) {
+                return {
+                  ok: false,
+                  message: "すでに場に出ているカードのヒントは変更できません。",
+                };
+              }
+              const rawHint = typeof input.hint === "string" ? input.hint : "";
+              const normalizedHint = rawHint.trim().slice(0, 60);
+
+              if (hintTimers.current[cardId]) {
+                window.clearTimeout(hintTimers.current[cardId]);
+                delete hintTimers.current[cardId];
+              }
+              setLocalHints((prev) => ({ ...prev, [cardId]: normalizedHint }));
+              await updateCardHint(roomId, uid, cardId, normalizedHint);
+              return {
+                ok: true,
+                cardId,
+                hint: normalizedHint,
+              };
+            },
+          },
+        ] satisfies WebMcpToolDefinition[])
+      : []),
+  ];
+
+  useWebMcpTools({
+    tools: playingTools,
+    registrationKey: `playing:${roomId}:${uid}:${room.status}:${isSpectator ? "spectator" : "player"}`,
+    enabled: room.status === "playing" && Boolean(roomId && uid),
+  });
 
   const handleHintChange = (cardId: string, value: string) => {
     setLocalHints((prev) => ({ ...prev, [cardId]: value }));

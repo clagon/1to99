@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowUpDown, Heart, PartyPopper, Skull, Sparkles } from "lucide-react";
+import { useWebMcpTools } from "@/hooks/useWebMcpTools";
 import { getNumberToneClass, SPRING } from "@/lib/motion";
 import { backToLobby } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
+import type { WebMcpToolDefinition } from "@/lib/webmcp";
 import type { RevealedCard, RoomDoc } from "@/types/game";
 
 interface Props {
@@ -40,6 +42,75 @@ export function ResultView({ roomId, room, isHost }: Props) {
   }, [room.roundId]);
 
   const displayCards = sortByValue ? [...cards].sort((a, b) => a.value - b.value) : cards;
+
+  const resultTools: WebMcpToolDefinition[] = [
+    {
+      name: "get_round_result",
+      description:
+        "現在のラウンドのリザルト（クリア成否、お題、残りライフ、ミス回数、全カードの結果一覧）を取得します。",
+      inputSchema: {
+        type: "object",
+        properties: {},
+      },
+      annotations: { readOnlyHint: true },
+      execute: async () => ({
+        roomId,
+        roundId: room.roundId,
+        cleared,
+        currentTopic: room.currentTopic,
+        life: room.life,
+        maxLife: room.settings.maxLife,
+        mistakeCount,
+        cards: cards.map((c) => ({
+          cardId: c.cardId,
+          playerName: c.playerName,
+          value: c.value,
+          hint: c.hint,
+          isMistake: c.isMistake,
+          lifeDecremented: c.lifeDecremented,
+        })),
+      }),
+    },
+    ...(isHost
+      ? ([
+          {
+            name: "back_to_lobby",
+            description: "リザルト画面からロビー画面へ戻ります（ホスト専用）。",
+            inputSchema: {
+              type: "object",
+              properties: {},
+            },
+            execute: async () => {
+              if (loading) {
+                return { ok: false, message: "すでにロビーへ移動中です。" };
+              }
+              setLoading(true);
+              try {
+                sound.playPop();
+                await backToLobby(roomId);
+                return { ok: true, message: "ロビーに戻りました。" };
+              } catch (e) {
+                return {
+                  ok: false,
+                  message:
+                    e instanceof Error
+                      ? e.message
+                      : "ロビーへの移動に失敗しました。",
+                };
+              } finally {
+                setLoading(false);
+              }
+            },
+          },
+        ] satisfies WebMcpToolDefinition[])
+      : []),
+  ];
+
+  useWebMcpTools({
+    tools: resultTools,
+    registrationKey: `result:${roomId}:${isHost ? "host" : "guest"}:${room.roundId}`,
+    enabled: Boolean(roomId),
+  });
 
   return (
     <div className="space-y-5 relative">
