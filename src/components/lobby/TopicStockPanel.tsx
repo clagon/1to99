@@ -92,37 +92,16 @@ export function TopicStockPanel({
 
   return (
     <section className="pop-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-base font-extrabold">お題ストック</h2>
-          <span className="pop-badge bg-tray px-2.5 py-0.5 text-xs font-extrabold text-ink">
-            未消化 {unusedTopics.length}件
-          </span>
-          <span className="text-xs font-bold text-ink-muted">全員編集OK</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            sound.playPop();
-            setModalOpen(true);
-          }}
-          className="pop-button bg-ai text-white px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1.5"
-        >
-          <Sparkles className="w-4 h-4" />
-          ChatGPTで作成
-        </button>
-      </div>
-
       {/* 今回のお題 */}
       <motion.div
         animate={topicPulse ? { scale: [1, 1.025, 1] } : { scale: 1 }}
         transition={SPRING.bouncy}
-        className={`border-2 border-ink rounded-2xl p-3.5 mb-4 transition-colors duration-300 ${
+        className={`border-2 border-ink rounded-2xl p-3.5 mb-5 transition-colors duration-300 ${
           topicPulse ? "bg-secondary/75 ring-2 ring-brand" : "bg-secondary/35"
         }`}
       >
         <div className="flex items-center justify-between gap-2 mb-1.5">
-          <span className="text-xs font-extrabold tracking-wide">今回のお題</span>
+          <span className="text-sm font-extrabold tracking-wide">今回のお題</span>
           {isHost && (
             <button
               type="button"
@@ -162,6 +141,27 @@ export function TopicStockPanel({
           </AnimatePresence>
         )}
       </motion.div>
+
+      <div className="border-t-2 border-border-soft pt-4 mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h2 className="text-base font-extrabold">お題ストック</h2>
+          <span className="pop-badge bg-tray px-2.5 py-0.5 text-xs font-extrabold text-ink">
+            未消化 {unusedTopics.length}件
+          </span>
+          <span className="text-xs font-bold text-ink-muted">全員編集OK</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            sound.playPop();
+            setModalOpen(true);
+          }}
+          className="pop-button bg-ai text-white px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1.5"
+        >
+          <Sparkles className="w-4 h-4" />
+          ChatGPTで作成
+        </button>
+      </div>
 
       {/* 一括登録フォーム */}
       <div className="mb-4">
