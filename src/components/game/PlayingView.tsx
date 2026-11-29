@@ -271,32 +271,6 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             <span className="pop-badge bg-ink text-white px-3 py-0.5 text-xs font-extrabold">
               {room.status === "playing" ? "① 相談中" : "② 答え合わせ"}
             </span>
-            {isHost && (
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={async () => {
-                  if (
-                    !window.confirm(
-                      "このラウンドを中断してお題決め（ロビー）に戻りますか？"
-                    )
-                  ) {
-                    return;
-                  }
-                  setBusyAction(true);
-                  try {
-                    sound.playUndo();
-                    await backToLobby(roomId);
-                  } finally {
-                    setBusyAction(false);
-                  }
-                }}
-                className="pop-chip bg-surface px-2.5 py-0.5 text-[11px] font-extrabold text-ink-muted hover:text-danger flex items-center gap-1"
-              >
-                <RotateCcw className="w-3 h-3" />
-                お題決めに戻る
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -318,9 +292,37 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             })}
           </div>
         </div>
-        <p className="text-xl sm:text-2xl font-extrabold leading-snug break-words">
-          {room.currentTopic || "（お題は口頭で進行中）"}
-        </p>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <p className="text-xl sm:text-2xl font-extrabold leading-snug break-words">
+            {room.currentTopic || "（お題は口頭で進行中）"}
+          </p>
+          {isHost && (
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    "このラウンドを中断してお題決め（ロビー）に戻りますか？"
+                  )
+                ) {
+                  return;
+                }
+                setBusyAction(true);
+                try {
+                  sound.playUndo();
+                  await backToLobby(roomId);
+                } finally {
+                  setBusyAction(false);
+                }
+              }}
+              className="cursor-pointer shrink-0 text-xs font-bold text-ink/70 hover:text-danger underline underline-offset-2 flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              お題決めに戻る
+            </button>
+          )}
+        </div>
       </section>
 
       {/* ライフ0（敗北確定）バナー */}
