@@ -5,9 +5,9 @@ export default function NotFound() {
   return (
     <main className="min-h-dvh flex items-center justify-center p-4 sm:p-6">
       <div className="pop-card p-6 sm:p-8 max-w-md w-full text-center space-y-5">
-        <div className="inline-flex items-center justify-center pop-badge bg-secondary px-4 py-1 font-display text-sm font-bold tracking-wider">
+        <p className="font-display text-xs font-bold tracking-widest text-ink-muted">
           404 NOT FOUND
-        </div>
+        </p>
 
         <div className="space-y-2">
           <h1 className="text-xl sm:text-2xl font-black">
