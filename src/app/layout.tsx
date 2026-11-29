@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fredoka, Zen_Maru_Gothic } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const zenMaru = Zen_Maru_Gothic({
@@ -15,8 +16,25 @@ const fredoka = Fredoka({
 });
 
 export const metadata: Metadata = {
-  title: "1to 99 | 価値観すり合わせ協力ボードゲーム",
-  description: "1〜99の数字を言葉で例えて小さい順に出し合うオンライン・対面対応パーティーゲーム",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "ja_JP",
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
   icons: {
     icon: [{ url: "/favicon.png", type: "image/png" }],
     shortcut: "/favicon.png",
