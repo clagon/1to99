@@ -58,7 +58,7 @@ const FEATURES = [
 
 const FAQ_ITEMS = [
   {
-    question: "1to 99 は無料で遊べますか？アカウント登録は必要ですか？",
+    question: "1 to 99 は無料で遊べますか？アカウント登録は必要ですか？",
     answer:
       "はい、すべての機能を完全無料で遊べます。メールアドレスの登録やログインは不要で、ブラウザからニックネームを入力するだけですぐにルームを作成・参加できます。",
   },
@@ -124,15 +124,15 @@ export default function HomePage() {
       <main className="flex-1 flex flex-col items-center px-4 sm:px-6 pt-10 sm:pt-16 pb-12 space-y-12 sm:space-y-16">
         <section
           aria-label="ルーム作成・参加"
-          className="w-full max-w-md space-y-6"
+          className="w-full max-w-2xl flex flex-col items-center space-y-6"
         >
           <header className="flex flex-col items-center text-center space-y-2">
             <img
               src="/logo.svg"
-              alt="1to 99"
+              alt="1 to 99"
               className="h-20 sm:h-24 w-auto drop-shadow-[0_4px_0_rgba(30,27,46,0.12)]"
             />
-            <h1 className="text-base sm:text-lg font-black text-ink leading-snug">
+            <h1 className="text-base sm:text-lg font-black text-ink leading-snug sm:whitespace-nowrap">
               オンライン・対面で遊べる数字×言葉の協力パーティーゲーム
             </h1>
             <p className="text-xs sm:text-sm font-bold text-ink-muted">
@@ -140,7 +140,9 @@ export default function HomePage() {
             </p>
           </header>
 
-          <HomeClient />
+          <div className="w-full max-w-md">
+            <HomeClient />
+          </div>
         </section>
 
         <div className="w-full max-w-2xl space-y-8">
@@ -184,7 +186,7 @@ export default function HomePage() {
                 id="features-heading"
                 className="text-lg sm:text-xl font-black text-ink"
               >
-                1to 99 の主な特徴
+                1 to 99 の主な特徴
               </h2>
             </div>
 
@@ -244,21 +246,10 @@ export default function HomePage() {
       <footer className="border-t-2 border-border-soft bg-tray/60 px-4 sm:px-6 py-6">
         <div className="max-w-2xl mx-auto text-center space-y-2 text-xs text-ink-muted">
           <p className="font-bold text-ink">
-            1to 99 — 価値観すり合わせ協力ボードゲーム
+            1 to 99 — 価値観すり合わせ協力ボードゲーム
           </p>
           <p className="leading-relaxed">
-            本アプリは匿名認証を利用しており、メールアドレス等の個人情報は取得しません。作成されたルームやプレイデータは24時間後に自動削除されます。
-          </p>
-          <p>
-            開発・ソースコード：
-            <a
-              href="https://github.com/clagon/1to99"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-bold text-brand underline underline-offset-2 hover:opacity-80"
-            >
-              GitHub（clagon/1to99）
-            </a>
+            本アプリは匿名認証を利用しており、メールアドレス等の個人情報は取得しません。
           </p>
         </div>
       </footer>

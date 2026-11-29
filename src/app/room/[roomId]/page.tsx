@@ -145,7 +145,7 @@ export default function RoomPage() {
         <div className="pop-card p-6 max-w-sm w-full text-center space-y-4">
           <p className="text-lg font-extrabold">ルームが見つかりませんでした</p>
           <p className="text-xs text-ink-muted">
-            コードが間違っているか、24時間経過して自動削除された可能性があります。
+            コードが間違っているか、ルームが存在しない可能性があります。
           </p>
           <Link href="/" className="pop-button inline-flex items-center gap-1.5 bg-brand text-white px-5 py-2.5 text-sm">
             <Home className="w-4 h-4" />
