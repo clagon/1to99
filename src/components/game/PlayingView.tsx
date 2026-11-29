@@ -511,13 +511,13 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         {showLeftBar && (
                           <span
                             aria-hidden
-                            className="pointer-events-none absolute -left-[9px] top-1 bottom-1 w-1.5 rounded-full bg-brand ring-2 ring-surface shadow-[0_0_0_2px_#1E1B2E] z-10"
+                            className="pointer-events-none absolute -left-[11px] top-1.5 bottom-1.5 w-1 rounded-full bg-secondary shadow-[0_0_0_1.5px_#1E1B2E] z-10"
                           />
                         )}
                         {showRightBar && (
                           <span
                             aria-hidden
-                            className="pointer-events-none absolute -right-[9px] top-1 bottom-1 w-1.5 rounded-full bg-brand ring-2 ring-surface shadow-[0_0_0_2px_#1E1B2E] z-10"
+                            className="pointer-events-none absolute -right-[11px] top-1.5 bottom-1.5 w-1 rounded-full bg-secondary shadow-[0_0_0_1.5px_#1E1B2E] z-10"
                           />
                         )}
                         <div className="flex items-center justify-between gap-1">
