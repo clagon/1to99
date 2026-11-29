@@ -42,7 +42,7 @@ export function ResultView({ roomId, room, isHost }: Props) {
   const displayCards = sortByValue ? [...cards].sort((a, b) => a.value - b.value) : cards;
 
   return (
-    <div className="space-y-5 relative overflow-hidden">
+    <div className="space-y-5 relative">
       {/* クリア時の紙吹雪演出 */}
       {cleared && (
         <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
@@ -74,8 +74,8 @@ export function ResultView({ roomId, room, isHost }: Props) {
         transition={SPRING.bouncy}
         className={`pop-card p-4 sm:p-5 ${
           cleared
-            ? "bg-success text-white ring-4 ring-secondary"
-            : "bg-defeated text-white ring-4 ring-danger"
+            ? "bg-success text-white"
+            : "bg-defeated text-white"
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -88,24 +88,15 @@ export function ResultView({ roomId, room, isHost }: Props) {
               )}
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`inline-flex items-center border-2 border-ink rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                    cleared ? "bg-secondary text-ink" : "bg-danger text-white"
-                  }`}
-                >
-                  {cleared ? "成功！" : "失敗…"}
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-none">
-                  {cleared ? "ALL CLEAR!!" : "FAILED..."}
-                </h2>
-              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-none">
+                {cleared ? "ALL CLEAR!!" : "FAILED..."}
+              </h2>
               <p className="text-xs sm:text-sm font-bold opacity-90 mt-1">
                 {cleared
                   ? mistakeCount === 0
-                    ? "ノーミスでパーフェクトクリア！"
+                    ? "パーフェクト！"
                     : `ライフ ${room.life} 残しでクリア！`
-                  : "ライフが尽きて失敗！順番を振り返ろう"}
+                  : "ライフが0になりました"}
               </p>
             </div>
           </div>
@@ -241,11 +232,11 @@ export function ResultView({ roomId, room, isHost }: Props) {
               }}
               className="pop-button w-full bg-brand text-white py-3.5 text-base"
             >
-              {loading ? "ロビーへ移動中..." : "同じメンバーで次のラウンドへ"}
+              {loading ? "ロビーへ移動中..." : "ロビーに戻る"}
             </button>
           ) : (
             <p className="text-center text-sm font-bold text-ink-muted bg-tray py-3 rounded-xl border-2 border-ink">
-              ホストが次のラウンドへ戻るのを待っています...
+              ホストがロビーへ戻るのを待っています...
             </p>
           )}
         </div>
