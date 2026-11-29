@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Plus } from "lucide-react";
 import { SoundToggle } from "@/components/common/SoundToggle";
 import { useAnonymousAuth } from "@/hooks/useAnonymousAuth";
+import { useWebMcpTools } from "@/hooks/useWebMcpTools";
 import { checkActiveMembership, createRoom, joinRoom } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
+import type { WebMcpToolDefinition } from "@/lib/webmcp";
 
 const NAME_KEY = "1to99_player_name";
 const ACTIVE_ROOM_KEY = "1to99_active_room_id";
@@ -118,6 +120,161 @@ export function HomeClient() {
       setBusy(false);
     }
   };
+
+  const homeWebMcpTools: WebMcpToolDefinition[] = [
+    {
+      name: "get_home_state",
+      description:
+        "トップページの現在の入力中ニックネーム、ルームコード、処理中状態を取得します。",
+      inputSchema: {
+        type: "object",
+        properties: {},
+      },
+      annotations: { readOnlyHint: true },
+      execute: async () => ({
+        name,
+        roomCode,
+        busy,
+      }),
+    },
+    {
+      name: "create_room",
+      description:
+        "「1 to 99」の新しいルームを作成してロビー画面へ移動します。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          playerName: {
+            type: "string",
+            description:
+              "プレイヤーのニックネーム（最大16文字）。省略時は現在入力中のニックネームを使用します。",
+          },
+        },
+      },
+      execute: async (input) => {
+        if (!uid) {
+          return { ok: false, message: "認証の準備中です。" };
+        }
+        if (busyRef.current) {
+          return { ok: false, message: "別の処理を実行中です。" };
+        }
+        const rawName =
+          typeof input.playerName === "string" ? input.playerName : name;
+        const finalName = rawName.trim().slice(0, 16);
+        if (!finalName) {
+          return { ok: false, message: "ニックネームを入力してください" };
+        }
+        saveName(finalName);
+        busyRef.current = true;
+        setBusy(true);
+        setError(null);
+        try {
+          const id = await createRoom(uid, finalName);
+          localStorage.setItem(ACTIVE_ROOM_KEY, id);
+          sound.playSuccess();
+          router.push(`/room/${id}`);
+          return {
+            ok: true,
+            roomId: id,
+            inviteUrl: `${window.location.origin}/room/${id}`,
+          };
+        } catch (e) {
+          sound.playMistake();
+          const message = e instanceof Error ? e.message : "作成に失敗しました";
+          setError(message);
+          busyRef.current = false;
+          setBusy(false);
+          return { ok: false, message };
+        }
+      },
+    },
+    {
+      name: "join_room",
+      description:
+        "ルームコードを指定して「1 to 99」の既存ルームへ参加します。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          roomCode: {
+            type: "string",
+            description: "参加するルームのコード（4文字以上、大文字小文字不問）。",
+          },
+          playerName: {
+            type: "string",
+            description:
+              "プレイヤーのニックネーム（最大16文字）。省略時は現在入力中のニックネームを使用します。",
+          },
+        },
+        required: ["roomCode"],
+      },
+      execute: async (input) => {
+        if (!uid) {
+          return { ok: false, message: "認証の準備中です。" };
+        }
+        if (busyRef.current) {
+          return { ok: false, message: "別の処理を実行中です。" };
+        }
+        const code =
+          typeof input.roomCode === "string"
+            ? input.roomCode.trim().toUpperCase()
+            : "";
+        const rawName =
+          typeof input.playerName === "string" ? input.playerName : name;
+        const finalName = rawName.trim().slice(0, 16);
+        if (!finalName) {
+          return { ok: false, message: "ニックネームを入力してください" };
+        }
+        if (code.length < 4) {
+          return { ok: false, message: "ルームコードを入力してください" };
+        }
+        saveName(finalName);
+        setRoomCode(code);
+        busyRef.current = true;
+        setBusy(true);
+        setError(null);
+        try {
+          const result = await joinRoom(code, uid, finalName);
+          if (result === "not_found") {
+            sound.playMistake();
+            const message = "そのルームコードは見つかりませんでした";
+            setError(message);
+            busyRef.current = false;
+            setBusy(false);
+            return { ok: false, message };
+          }
+          if (result === "kicked") {
+            sound.playMistake();
+            const message = "このルームからは除外されています";
+            setError(message);
+            busyRef.current = false;
+            setBusy(false);
+            return { ok: false, message };
+          }
+          localStorage.setItem(ACTIVE_ROOM_KEY, code);
+          sound.playPop();
+          router.push(`/room/${code}`);
+          return {
+            ok: true,
+            roomId: code,
+            status: result,
+          };
+        } catch (e) {
+          sound.playMistake();
+          const message = e instanceof Error ? e.message : "入室に失敗しました";
+          setError(message);
+          busyRef.current = false;
+          setBusy(false);
+          return { ok: false, message };
+        }
+      },
+    },
+  ];
+
+  useWebMcpTools({
+    tools: homeWebMcpTools,
+    registrationKey: `home:${uid ?? ""}`,
+    enabled: !authLoading && Boolean(uid),
+  });
 
   return (
     <>

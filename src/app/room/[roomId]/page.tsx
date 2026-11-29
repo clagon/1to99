@@ -12,9 +12,11 @@ import { LobbyView } from "@/components/lobby/LobbyView";
 import { ResultView } from "@/components/result/ResultView";
 import { useAnonymousAuth } from "@/hooks/useAnonymousAuth";
 import { useRoom } from "@/hooks/useRoom";
+import { useWebMcpTools } from "@/hooks/useWebMcpTools";
 import { SPRING } from "@/lib/motion";
 import { joinRoom, leaveRoom } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
+import type { WebMcpToolDefinition } from "@/lib/webmcp";
 import type { RoomStatus } from "@/types/game";
 
 const NAME_KEY = "1to99_player_name";
@@ -130,6 +132,75 @@ export default function RoomPage() {
       setLeaving(false);
     }
   };
+
+  const preJoinTools: WebMcpToolDefinition[] = [
+    {
+      name: "join_current_room",
+      description:
+        "現在開いている招待URLのルームへニックネームを設定して参加します。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          playerName: {
+            type: "string",
+            description:
+              "プレイヤーのニックネーム（最大16文字）。省略時は現在入力中のニックネームを使用します。",
+          },
+        },
+      },
+      execute: async (input) => {
+        if (!uid) {
+          return { ok: false, message: "認証の準備中です。" };
+        }
+        if (joining) {
+          return { ok: false, message: "入室処理中です。" };
+        }
+        const rawName =
+          typeof input.playerName === "string" ? input.playerName : joinName;
+        const finalName = rawName.trim().slice(0, 16);
+        if (!finalName) {
+          return { ok: false, message: "ニックネームを入力してください" };
+        }
+        setJoining(true);
+        setJoinName(finalName);
+        localStorage.setItem(NAME_KEY, finalName);
+        try {
+          const result = await joinRoom(roomId, uid, finalName);
+          if (result === "not_found") {
+            sound.playMistake();
+            return { ok: false, message: "ルームが見つかりませんでした" };
+          }
+          if (result === "kicked") {
+            sound.playMistake();
+            return { ok: false, message: "このルームからは除外されています" };
+          }
+          localStorage.setItem(ACTIVE_ROOM_KEY, roomId);
+          sound.playSuccess();
+          return { ok: true, roomId, status: result };
+        } catch (e) {
+          sound.playMistake();
+          return {
+            ok: false,
+            message: e instanceof Error ? e.message : "入室に失敗しました",
+          };
+        } finally {
+          setJoining(false);
+        }
+      },
+    },
+  ];
+
+  useWebMcpTools({
+    tools: preJoinTools,
+    registrationKey: `room-prejoin:${roomId}:${uid ?? ""}`,
+    enabled:
+      !authLoading &&
+      !loading &&
+      Boolean(uid) &&
+      Boolean(room) &&
+      !notFound &&
+      !me,
+  });
 
   if (authLoading || loading) {
     return (
