@@ -195,7 +195,7 @@ export function LobbyView({ roomId, uid, room, players, topics, isHost }: Props)
               className="pop-button w-full mt-5 bg-primary text-white py-3.5 text-base flex items-center justify-center gap-2"
             >
               <Play className="w-5 h-5 fill-current" />
-              {starting ? "カードを配布中..." : "1〜99のカードを配って開始！"}
+              {starting ? "開始中..." : "ゲーム開始"}
             </button>
           ) : (
             <div className="mt-5 text-center text-sm font-bold text-ink-muted bg-tray py-3 rounded-xl border-2 border-ink">

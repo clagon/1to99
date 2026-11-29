@@ -162,7 +162,7 @@ export function ResultView({ roomId, room, isHost }: Props) {
               className="pop-chip bg-secondary px-3 py-1 text-xs font-extrabold flex items-center gap-1"
             >
               <ArrowUpDown className="w-3.5 h-3.5"/>
-              {sortByValue ? "並んだ順に戻す" : "正しい順（小さい→大きい）"}
+              {sortByValue ? "並べた順に戻す" : "正しい順（小さい→大きい）"}
             </button>
           </div>
         </div>
@@ -172,7 +172,7 @@ export function ResultView({ roomId, room, isHost }: Props) {
             ▲ 小さい (1)
           </span>
           <span className="text-ink-muted">
-            {sortByValue ? "数字の小さい順に並び替え中" : "並んだ順（上から小さい予想）"}
+            {sortByValue ? "数字の小さい順に並び替え中" : "並べた順（上から小さい予想）"}
           </span>
         </div>
 
