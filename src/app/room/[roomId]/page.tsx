@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Copy, Home, Link2, LogOut } from "lucide-react";
+import { PhaseTransitionOverlay } from "@/components/common/PhaseTransitionOverlay";
 import { SoundToggle } from "@/components/common/SoundToggle";
 import { PlayingView } from "@/components/game/PlayingView";
 import { LobbyView } from "@/components/lobby/LobbyView";
@@ -209,6 +210,7 @@ export default function RoomPage() {
 
   return (
     <div className="min-h-dvh flex flex-col">
+      <PhaseTransitionOverlay status={effectiveStatus} roundId={room.roundId} />
       <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur-sm border-b-[3px] border-ink">
         <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
           <div className="shrink-0 select-none">
