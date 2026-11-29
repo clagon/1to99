@@ -424,6 +424,58 @@ export async function reorderStagedCard(
   });
 }
 
+export async function setStagedCardsOrder(
+  roomId: string,
+  orderedCardIds: string[]
+): Promise<void> {
+  const roomRef = doc(db, "rooms", roomId);
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(roomRef);
+    if (!snap.exists()) return;
+    const room = snap.data() as RoomDoc;
+    if (room.status !== "playing") return;
+
+    const byId = new Map(room.stagedCards.map((c) => [c.cardId, c]));
+    const next: StagedCard[] = [];
+    const seen = new Set<string>();
+
+    for (const id of orderedCardIds) {
+      const card = byId.get(id);
+      if (card && !seen.has(id)) {
+        next.push(card);
+        seen.add(id);
+      }
+    }
+    for (const card of room.stagedCards) {
+      if (!seen.has(card.cardId)) {
+        next.push(card);
+      }
+    }
+
+    tx.update(roomRef, {
+      stagedCards: next,
+      expiresAt: getExpiresAt(),
+    });
+  });
+}
+
+export function isRevealContradiction(
+  stagedCards: StagedCard[],
+  revealedCards: RevealedCard[],
+  targetIndex: number,
+  targetValue: number
+): boolean {
+  const stagedIndexById = new Map(stagedCards.map((c, idx) => [c.cardId, idx]));
+  return revealedCards.some((revealed) => {
+    const rIdx = revealed.stagedIndex ?? stagedIndexById.get(revealed.cardId) ?? -1;
+    if (rIdx < 0) return false;
+    if (rIdx < targetIndex && revealed.value > targetValue) return true;
+    if (rIdx > targetIndex && revealed.value < targetValue) return true;
+    return false;
+  });
+}
+
 export async function beginReveal(roomId: string): Promise<void> {
   const roomRef = doc(db, "rooms", roomId);
 
@@ -462,14 +514,12 @@ export async function revealCard(
     if (actorUid !== target.uid && actorUid !== room.hostUid) return;
     if (room.revealedCards.some((c) => c.cardId === cardId)) return;
 
-    const stagedIndexById = new Map(room.stagedCards.map((c, idx) => [c.cardId, idx]));
-    const isMistake = room.revealedCards.some((revealed) => {
-      const rIdx = revealed.stagedIndex ?? stagedIndexById.get(revealed.cardId) ?? -1;
-      if (rIdx < 0) return false;
-      if (rIdx < targetIndex && revealed.value > target.value) return true;
-      if (rIdx > targetIndex && revealed.value < target.value) return true;
-      return false;
-    });
+    const isMistake = isRevealContradiction(
+      room.stagedCards,
+      room.revealedCards,
+      targetIndex,
+      target.value
+    );
 
     const lifeDecremented = isMistake && room.life > 0;
     const nextLife = lifeDecremented ? room.life - 1 : room.life;

@@ -21,15 +21,16 @@ import { CARD_VARIANTS, getNumberToneClass, SPRING } from "@/lib/motion";
 import {
   backToLobby,
   beginReveal,
+  isRevealContradiction,
   kickPlayer,
-  reorderStagedCard,
   revealCard,
+  setStagedCardsOrder,
   stageCard,
   unstageCard,
   updateCardHint,
 } from "@/lib/roomActions";
 import { sound } from "@/lib/sound";
-import type { PlayerDoc, RoomDoc, SecretDoc } from "@/types/game";
+import type { PlayerDoc, RevealedCard, RoomDoc, SecretDoc, StagedCard } from "@/types/game";
 
 interface Props {
   roomId: string;
@@ -47,6 +48,8 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   const [localHints, setLocalHints] = useState<Record<string, string>>({});
   const [busyAction, setBusyAction] = useState(false);
   const [flashType, setFlashType] = useState<"success" | "mistake" | null>(null);
+  const [optimisticStaged, setOptimisticStaged] = useState<StagedCard[] | null>(null);
+  const [optimisticRevealed, setOptimisticRevealed] = useState<RevealedCard[] | null>(null);
   const hintTimers = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -55,13 +58,30 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   }, [room.roundId, me?.uid]);
 
   useEffect(() => {
+    setOptimisticStaged(null);
+  }, [room.stagedCards]);
+
+  useEffect(() => {
+    setOptimisticRevealed(null);
+  }, [room.revealedCards]);
+
+  useEffect(() => {
     const timers = hintTimers.current;
     return () => {
       Object.values(timers).forEach((t) => window.clearTimeout(t));
     };
   }, []);
 
-  const latestRevealed = room.revealedCards[room.revealedCards.length - 1];
+  const stagedCards = optimisticStaged ?? room.stagedCards;
+  const revealedCards = optimisticRevealed ?? room.revealedCards;
+  const extraLifeLost = optimisticRevealed
+    ? optimisticRevealed
+        .slice(room.revealedCards.length)
+        .filter((c) => c.lifeDecremented).length
+    : 0;
+  const displayLife = Math.max(0, room.life - extraLifeLost);
+
+  const latestRevealed = revealedCards[revealedCards.length - 1];
   const latestRevealedId = latestRevealed?.cardId;
   const latestRevealedIsMistake = latestRevealed?.isMistake;
 
@@ -73,8 +93,8 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
     return () => window.clearTimeout(timer);
   }, [room.status, latestRevealedId, latestRevealedIsMistake]);
 
-  const stagedSet = new Set(room.stagedCards.map((c) => c.cardId));
-  const revealedByCardId = new Map(room.revealedCards.map((c) => [c.cardId, c]));
+  const stagedSet = new Set(stagedCards.map((c) => c.cardId));
+  const revealedByCardId = new Map(revealedCards.map((c) => [c.cardId, c]));
   const mySecretCards =
     secret && secret.roundId === room.roundId ? secret.cards : [];
 
@@ -101,22 +121,84 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   };
 
   const handleStage = async (cardId: string, value: number) => {
-    if (!me || busyAction) return;
-    setBusyAction(true);
+    if (!me) return;
+    if (stagedSet.has(cardId)) return;
     const currentHint = localHints[cardId] ?? me.hints?.[cardId] ?? "";
+    const optimisticItem: StagedCard = {
+      cardId,
+      uid,
+      playerName: me.name,
+      value,
+      hint: currentHint.trim(),
+      stagedAt: Date.now(),
+    };
+    setOptimisticStaged([...stagedCards, optimisticItem]);
+    sound.playPop();
     try {
-      await updateCardHint(roomId, uid, cardId, currentHint);
-      await stageCard({
+      await Promise.all([
+        updateCardHint(roomId, uid, cardId, currentHint),
+        stageCard({
+          roomId,
+          uid,
+          playerName: me.name,
+          cardId,
+          value,
+          hint: currentHint,
+        }),
+      ]);
+    } catch {
+      setOptimisticStaged(null);
+    }
+  };
+
+  const handleUnstage = async (cardId: string) => {
+    setOptimisticStaged(stagedCards.filter((c) => c.cardId !== cardId));
+    sound.playUndo();
+    try {
+      await unstageCard(roomId, cardId);
+    } catch {
+      setOptimisticStaged(null);
+    }
+  };
+
+  const handleReorderCards = async (nextCards: StagedCard[]) => {
+    setOptimisticStaged(nextCards);
+    try {
+      await setStagedCardsOrder(
         roomId,
-        uid,
-        playerName: me.name,
-        cardId,
-        value,
-        hint: currentHint,
-      });
-      sound.playPop();
-    } finally {
-      setBusyAction(false);
+        nextCards.map((c) => c.cardId)
+      );
+    } catch {
+      setOptimisticStaged(null);
+    }
+  };
+
+  const handleMoveStep = (fromIndex: number, direction: -1 | 1) => {
+    const toIndex = fromIndex + direction;
+    if (fromIndex < 0 || toIndex < 0 || toIndex >= stagedCards.length) return;
+    const next = [...stagedCards];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    sound.playTick();
+    void handleReorderCards(next);
+  };
+
+  const handleReveal = async (item: StagedCard, idx: number) => {
+    if (revealedByCardId.has(item.cardId)) return;
+    const isMistake = isRevealContradiction(stagedCards, revealedCards, idx, item.value);
+    const lifeDecremented = isMistake && displayLife > 0;
+    const optimisticItem: RevealedCard = {
+      ...item,
+      stagedIndex: idx,
+      isMistake,
+      lifeDecremented,
+      revealedAt: Date.now(),
+    };
+    setOptimisticRevealed([...revealedCards, optimisticItem]);
+    try {
+      await revealCard(roomId, item.cardId, uid);
+    } catch {
+      setOptimisticRevealed(null);
     }
   };
 
@@ -130,7 +212,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
       <AnimatePresence>
         {flashType && (
           <motion.div
-            key={`${flashType}-${room.revealedCards.length}`}
+            key={`${flashType}-${revealedCards.length}`}
             initial={{ opacity: 0.45 }}
             animate={{ opacity: 0 }}
             exit={{ opacity: 0 }}
@@ -182,7 +264,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
 
           <div className="flex items-center gap-1.5">
             {Array.from({ length: room.settings.maxLife }).map((_, i) => {
-              const alive = i < room.life;
+              const alive = i < displayLife;
               return (
                 <motion.span
                   key={i}
@@ -236,7 +318,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
               <h2 className="text-base font-extrabold">
                 並び順レーン
                 <span className="ml-1.5 text-xs font-bold text-ink-muted">
-                  （{room.stagedCards.length} / {room.activeCardIds.length} 枚）
+                  （{stagedCards.length} / {room.activeCardIds.length} 枚）
                 </span>
               </h2>
               <p className="text-xs text-ink-muted/85">
@@ -247,7 +329,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             {isHost && (
               <button
                 type="button"
-                disabled={room.stagedCards.length === 0 || busyAction}
+                disabled={stagedCards.length === 0 || busyAction}
                 onClick={async () => {
                   setBusyAction(true);
                   try {
@@ -265,7 +347,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             )}
           </div>
 
-          {!allStaged && room.stagedCards.length > 0 && isHost && (
+          {!allStaged && stagedCards.length > 0 && isHost && (
             <p className="text-[11px] font-bold text-ink-muted mb-2 flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5 text-secondary shrink-0"/>
               未配置のカードがありますが、途中までの並びでオープンすることもできます。
@@ -282,14 +364,14 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             </span>
           </div>
 
-          {room.stagedCards.length === 0 ? (
+          {stagedCards.length === 0 ? (
             <div className="text-center py-8 text-sm font-bold text-ink-muted border-2 border-dashed border-border-soft rounded-2xl bg-canvas/70">
               下の「あなたの手札」から「並べる」を押して順番を相談しよう！
             </div>
           ) : (
             <div className="flex flex-wrap gap-3">
               <AnimatePresence initial={false}>
-                {room.stagedCards.map((item, idx) => {
+                {stagedCards.map((item, idx) => {
                   const isMine = item.uid === uid;
                   return (
                     <motion.div
@@ -317,10 +399,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         {isMine && (
                           <button
                             type="button"
-                            onClick={() => {
-                              sound.playUndo();
-                              void unstageCard(roomId, item.cardId);
-                            }}
+                            onClick={() => void handleUnstage(item.cardId)}
                             title="手札に戻す"
                             className="cursor-pointer p-1 text-ink-muted hover:text-danger"
                           >
@@ -348,10 +427,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         <button
                           type="button"
                           disabled={idx === 0}
-                          onClick={() => {
-                            sound.playTick();
-                            void reorderStagedCard(roomId, idx, -1);
-                          }}
+                          onClick={() => handleMoveStep(idx, -1)}
                           aria-label="前へ移動"
                           className="cursor-pointer disabled:opacity-30 disabled:pointer-events-none p-1 rounded-lg bg-tray border border-ink enabled:hover:bg-secondary"
                         >
@@ -359,11 +435,8 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         </button>
                         <button
                           type="button"
-                          disabled={idx === room.stagedCards.length - 1}
-                          onClick={() => {
-                            sound.playTick();
-                            void reorderStagedCard(roomId, idx, 1);
-                          }}
+                          disabled={idx === stagedCards.length - 1}
+                          onClick={() => handleMoveStep(idx, 1)}
                           aria-label="後ろへ移動"
                           className="cursor-pointer disabled:opacity-30 disabled:pointer-events-none p-1 rounded-lg bg-tray border border-ink enabled:hover:bg-secondary"
                         >
@@ -387,11 +460,11 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
               <Sparkles className="w-4 h-4 text-brand"/>
               答え合わせオープン
               <span className="text-xs font-bold text-ink-muted">
-                （{room.revealedCards.length} / {room.stagedCards.length} 枚）
+                （{revealedCards.length} / {stagedCards.length} 枚）
               </span>
             </h2>
 
-            {room.revealedCards.length >= room.stagedCards.length && (
+            {revealedCards.length >= stagedCards.length && (
               <span className="pop-badge bg-secondary text-ink px-3 py-1 text-xs font-extrabold">
                 結果画面へ...
               </span>
@@ -409,10 +482,10 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
           </div>
 
           <div className="flex flex-wrap gap-3">
-            {room.stagedCards.map((item, idx) => {
+            {stagedCards.map((item, idx) => {
               const revealed = revealedByCardId.get(item.cardId);
               const isMine = item.uid === uid;
-              const canReveal = !busyAction && (isMine || isHost);
+              const canReveal = isMine || isHost;
 
               if (!revealed) {
                 const cardBody = (
@@ -457,15 +530,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                     <button
                       key={item.cardId}
                       type="button"
-                      disabled={busyAction}
-                      onClick={async () => {
-                        setBusyAction(true);
-                        try {
-                          await revealCard(roomId, item.cardId, uid);
-                        } finally {
-                          setBusyAction(false);
-                        }
-                      }}
+                      onClick={() => void handleReveal(item, idx)}
                       className={`w-[120px] sm:w-[132px] h-[156px] rounded-2xl border-[3px] border-ink p-2.5 flex flex-col items-center justify-between text-center cursor-pointer transition-transform hover:-translate-y-1 active:translate-y-0.5 shadow-[0_5px_0_#1E1B2E] ${
                         isMine
                           ? "bg-secondary/50 ring-2 ring-brand"
@@ -618,7 +683,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                 const isRevealed = !inPersonMode || peekingCardId === card.cardId;
                 const isStaged = stagedSet.has(card.cardId);
                 const stagedItem = isStaged
-                  ? room.stagedCards.find((c) => c.cardId === card.cardId)
+                  ? stagedCards.find((c) => c.cardId === card.cardId)
                   : undefined;
                 return (
                   <motion.div
@@ -675,11 +740,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                           </p>
                           <button
                             type="button"
-                            disabled={busyAction}
-                            onClick={() => {
-                              sound.playUndo();
-                              void unstageCard(roomId, card.cardId);
-                            }}
+                            onClick={() => void handleUnstage(card.cardId)}
                             className="pop-chip w-full bg-surface text-ink py-1.5 text-xs font-extrabold flex items-center justify-center gap-1"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
