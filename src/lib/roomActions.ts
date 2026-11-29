@@ -460,6 +460,29 @@ export async function setStagedCardsOrder(
   });
 }
 
+function getLisLength(values: number[]): number {
+  const tails: number[] = [];
+  for (const v of values) {
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (tails[mid] < v) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    tails[lo] = v;
+  }
+  return tails.length;
+}
+
+/**
+ * 開く順番に依存しないミス判定（LISベース）。
+ * 既オープンカード列の最小ズレ枚数（開いた枚数 - 最長増加部分列の長さ）が
+ * 今回のオープンで増えたときのみ MISS とみなす。
+ */
 export function isRevealContradiction(
   stagedCards: StagedCard[],
   revealedCards: RevealedCard[],
@@ -467,13 +490,25 @@ export function isRevealContradiction(
   targetValue: number
 ): boolean {
   const stagedIndexById = new Map(stagedCards.map((c, idx) => [c.cardId, idx]));
-  return revealedCards.some((revealed) => {
+  const beforeEntries: Array<{ idx: number; value: number }> = [];
+
+  for (const revealed of revealedCards) {
     const rIdx = revealed.stagedIndex ?? stagedIndexById.get(revealed.cardId) ?? -1;
-    if (rIdx < 0) return false;
-    if (rIdx < targetIndex && revealed.value > targetValue) return true;
-    if (rIdx > targetIndex && revealed.value < targetValue) return true;
-    return false;
-  });
+    if (rIdx >= 0) {
+      beforeEntries.push({ idx: rIdx, value: revealed.value });
+    }
+  }
+
+  beforeEntries.sort((a, b) => a.idx - b.idx);
+  const beforeValues = beforeEntries.map((e) => e.value);
+  const beforeMisplaced = beforeValues.length - getLisLength(beforeValues);
+
+  const afterEntries = [...beforeEntries, { idx: targetIndex, value: targetValue }];
+  afterEntries.sort((a, b) => a.idx - b.idx);
+  const afterValues = afterEntries.map((e) => e.value);
+  const afterMisplaced = afterValues.length - getLisLength(afterValues);
+
+  return afterMisplaced > beforeMisplaced;
 }
 
 export async function beginReveal(roomId: string): Promise<void> {
