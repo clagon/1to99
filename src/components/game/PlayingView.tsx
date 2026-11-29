@@ -53,7 +53,7 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   const [optimisticStaged, setOptimisticStaged] = useState<StagedCard[] | null>(null);
   const [optimisticRevealed, setOptimisticRevealed] = useState<RevealedCard[] | null>(null);
   const [draggingCardId, setDraggingCardId] = useState<string | null>(null);
-  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
+  const [dropInsertIndex, setDropInsertIndex] = useState<number | null>(null);
   const latestDragOrderRef = useRef<StagedCard[] | null>(null);
   const hintTimers = useRef<Record<string, number>>({});
 
@@ -201,20 +201,21 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
     void handleReorderCards(latest);
   };
 
-  const handleDesktopDrop = (targetCardId: string) => {
-    if (!draggingCardId || draggingCardId === targetCardId) {
+  const handleDesktopDrop = (insertIndex: number | null) => {
+    if (!draggingCardId || insertIndex === null) {
       setDraggingCardId(null);
-      setDragOverCardId(null);
+      setDropInsertIndex(null);
       return;
     }
     const fromIndex = stagedCards.findIndex((c) => c.cardId === draggingCardId);
-    const toIndex = stagedCards.findIndex((c) => c.cardId === targetCardId);
     setDraggingCardId(null);
-    setDragOverCardId(null);
-    if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+    setDropInsertIndex(null);
+    if (fromIndex < 0) return;
+    const targetIndex = fromIndex < insertIndex ? insertIndex - 1 : insertIndex;
+    if (targetIndex === fromIndex || targetIndex < 0 || targetIndex >= stagedCards.length) return;
     const next = [...stagedCards];
     const [moved] = next.splice(fromIndex, 1);
-    next.splice(toIndex, 0, moved);
+    next.splice(targetIndex, 0, moved);
     sound.playTick();
     void handleReorderCards(next);
   };
@@ -445,12 +446,31 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
               </div>
 
               {/* PC向け横並び＋左右DnD */}
-              <div className="hidden sm:flex flex-wrap gap-3">
+              <div
+                className="hidden sm:flex flex-wrap gap-3"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleDesktopDrop(dropInsertIndex);
+                }}
+              >
                 <AnimatePresence initial={false}>
                   {stagedCards.map((item, idx) => {
                     const isMine = item.uid === uid;
                     const isDragging = draggingCardId === item.cardId;
-                    const isDragOver = dragOverCardId === item.cardId && !isDragging;
+                    const draggingFromIndex = draggingCardId
+                      ? stagedCards.findIndex((c) => c.cardId === draggingCardId)
+                      : -1;
+                    const showLeftBar =
+                      dropInsertIndex === idx &&
+                      draggingFromIndex !== -1 &&
+                      draggingFromIndex !== idx &&
+                      draggingFromIndex !== idx - 1;
+                    const showRightBar =
+                      idx === stagedCards.length - 1 &&
+                      dropInsertIndex === stagedCards.length &&
+                      draggingFromIndex !== -1 &&
+                      draggingFromIndex !== stagedCards.length - 1;
                     return (
                       <motion.div
                         key={item.cardId}
@@ -460,27 +480,46 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                         animate="visible"
                         exit="exit"
                         draggable
-                        onDragStart={() => setDraggingCardId(item.cardId)}
+                        onDragStart={() => {
+                          setDraggingCardId(item.cardId);
+                          setDropInsertIndex(null);
+                        }}
                         onDragOver={(e) => {
                           e.preventDefault();
-                          if (dragOverCardId !== item.cardId) {
-                            setDragOverCardId(item.cardId);
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const isLeftHalf = e.clientX < rect.left + rect.width / 2;
+                          const nextInsertIndex = isLeftHalf ? idx : idx + 1;
+                          if (dropInsertIndex !== nextInsertIndex) {
+                            setDropInsertIndex(nextInsertIndex);
                           }
                         }}
                         onDrop={(e) => {
                           e.preventDefault();
-                          handleDesktopDrop(item.cardId);
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const isLeftHalf = e.clientX < rect.left + rect.width / 2;
+                          handleDesktopDrop(isLeftHalf ? idx : idx + 1);
                         }}
                         onDragEnd={() => {
                           setDraggingCardId(null);
-                          setDragOverCardId(null);
+                          setDropInsertIndex(null);
                         }}
-                        className={`w-[156px] border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] flex flex-col justify-between gap-2 cursor-grab active:cursor-grabbing transition-opacity ${
+                        className={`relative w-[156px] border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] flex flex-col justify-between gap-2 cursor-grab active:cursor-grabbing transition-opacity ${
                           isMine ? "bg-brand/10 ring-2 ring-brand" : "bg-surface"
-                        } ${isDragging ? "opacity-45" : ""} ${
-                          isDragOver ? "ring-4 ring-secondary scale-[1.03]" : ""
-                        }`}
+                        } ${isDragging ? "opacity-45" : ""}`}
                       >
+                        {showLeftBar && (
+                          <span
+                            aria-hidden
+                            className="pointer-events-none absolute -left-[9px] top-1 bottom-1 w-1.5 rounded-full bg-brand ring-2 ring-surface shadow-[0_0_0_2px_#1E1B2E] z-10"
+                          />
+                        )}
+                        {showRightBar && (
+                          <span
+                            aria-hidden
+                            className="pointer-events-none absolute -right-[9px] top-1 bottom-1 w-1.5 rounded-full bg-brand ring-2 ring-surface shadow-[0_0_0_2px_#1E1B2E] z-10"
+                          />
+                        )}
                         <div className="flex items-center justify-between gap-1">
                           <div className="flex items-center gap-1 min-w-0">
                             <GripVertical className="w-3.5 h-3.5 text-ink-muted shrink-0" />
