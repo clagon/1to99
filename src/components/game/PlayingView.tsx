@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, Reorder } from "motion/react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Flame,
+  GripVertical,
   Heart,
   Play,
   RotateCcw,
@@ -17,6 +18,7 @@ import {
   UserMinus,
   X,
 } from "lucide-react";
+import { MobileReorderCard } from "@/components/game/MobileReorderCard";
 import { CARD_VARIANTS, getNumberToneClass, SPRING } from "@/lib/motion";
 import {
   backToLobby,
@@ -50,6 +52,9 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   const [flashType, setFlashType] = useState<"success" | "mistake" | null>(null);
   const [optimisticStaged, setOptimisticStaged] = useState<StagedCard[] | null>(null);
   const [optimisticRevealed, setOptimisticRevealed] = useState<RevealedCard[] | null>(null);
+  const [draggingCardId, setDraggingCardId] = useState<string | null>(null);
+  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
+  const latestDragOrderRef = useRef<StagedCard[] | null>(null);
   const hintTimers = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -176,6 +181,37 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
   const handleMoveStep = (fromIndex: number, direction: -1 | 1) => {
     const toIndex = fromIndex + direction;
     if (fromIndex < 0 || toIndex < 0 || toIndex >= stagedCards.length) return;
+    const next = [...stagedCards];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    sound.playTick();
+    void handleReorderCards(next);
+  };
+
+  const handleMobileReorder = (nextCards: StagedCard[]) => {
+    latestDragOrderRef.current = nextCards;
+    setOptimisticStaged(nextCards);
+  };
+
+  const handleMobileDragEnd = () => {
+    const latest = latestDragOrderRef.current;
+    latestDragOrderRef.current = null;
+    if (!latest) return;
+    sound.playTick();
+    void handleReorderCards(latest);
+  };
+
+  const handleDesktopDrop = (targetCardId: string) => {
+    if (!draggingCardId || draggingCardId === targetCardId) {
+      setDraggingCardId(null);
+      setDragOverCardId(null);
+      return;
+    }
+    const fromIndex = stagedCards.findIndex((c) => c.cardId === draggingCardId);
+    const toIndex = stagedCards.findIndex((c) => c.cardId === targetCardId);
+    setDraggingCardId(null);
+    setDragOverCardId(null);
+    if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
     const next = [...stagedCards];
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);
@@ -322,7 +358,10 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
                 </span>
               </h2>
               <p className="text-xs text-ink-muted/85">
-                左が小さく、右が大きくなるように並べ替えよう！
+                <span className="sm:hidden">上が小さく、下が大きくなるように並べ替えよう！</span>
+                <span className="hidden sm:inline">
+                  左が小さく、右が大きくなるように並べ替えよう！（ドラッグでも並べ替え可）
+                </span>
               </p>
             </div>
 
@@ -354,7 +393,8 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             </p>
           )}
 
-          <div className="flex items-center gap-2 mb-3 text-[11px] sm:text-xs font-extrabold select-none">
+          {/* PC向け横軸ガイド */}
+          <div className="hidden sm:flex items-center gap-2 mb-3 text-xs font-extrabold select-none">
             <span className="inline-flex items-center bg-num-cool/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5 shrink-0">
               ← 小さい (1)
             </span>
@@ -366,88 +406,146 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
 
           {stagedCards.length === 0 ? (
             <div className="text-center py-8 text-sm font-bold text-ink-muted border-2 border-dashed border-border-soft rounded-2xl bg-canvas/70">
-              下の「あなたの手札」から「並べる」を押して順番を相談しよう！
+              下の「あなたの手札」から「並び順レーンに出す」を押して順番を相談しよう！
             </div>
           ) : (
-            <div className="flex flex-wrap gap-3">
-              <AnimatePresence initial={false}>
-                {stagedCards.map((item, idx) => {
-                  const isMine = item.uid === uid;
-                  return (
-                    <motion.div
+            <>
+              {/* モバイル向け縦1列＋上下DnD */}
+              <div className="sm:hidden">
+                <div className="flex items-center gap-2 mb-2 text-[11px] font-extrabold select-none">
+                  <span className="inline-flex items-center bg-num-cool/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5">
+                    ▲ 小さい (1)
+                  </span>
+                </div>
+                <Reorder.Group
+                  axis="y"
+                  values={stagedCards}
+                  onReorder={handleMobileReorder}
+                  className="space-y-2.5"
+                >
+                  {stagedCards.map((item, idx) => (
+                    <MobileReorderCard
                       key={item.cardId}
-                      layout
-                      variants={CARD_VARIANTS}
-                      initial="hidden"
-                      animate="visible"
-                      exit="exit"
-                      className={`w-[140px] sm:w-[156px] border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] flex flex-col justify-between gap-2 ${
-                        isMine ? "bg-brand/10 ring-2 ring-brand" : "bg-surface"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1 min-w-0">
-                          <span className="bg-ink text-white font-display text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0">
-                            #{idx + 1}
-                          </span>
-                          {isMine && (
-                            <span className="bg-brand text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full shrink-0">
-                              あなた
+                      item={item}
+                      idx={idx}
+                      total={stagedCards.length}
+                      isMine={item.uid === uid}
+                      onMoveUp={() => handleMoveStep(idx, -1)}
+                      onMoveDown={() => handleMoveStep(idx, 1)}
+                      onUnstage={() => void handleUnstage(item.cardId)}
+                      onDragEnd={handleMobileDragEnd}
+                    />
+                  ))}
+                </Reorder.Group>
+                <div className="flex items-center gap-2 mt-2 text-[11px] font-extrabold select-none">
+                  <span className="inline-flex items-center bg-num-hot/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5">
+                    ▼ 大きい (99)
+                  </span>
+                </div>
+              </div>
+
+              {/* PC向け横並び＋左右DnD */}
+              <div className="hidden sm:flex flex-wrap gap-3">
+                <AnimatePresence initial={false}>
+                  {stagedCards.map((item, idx) => {
+                    const isMine = item.uid === uid;
+                    const isDragging = draggingCardId === item.cardId;
+                    const isDragOver = dragOverCardId === item.cardId && !isDragging;
+                    return (
+                      <motion.div
+                        key={item.cardId}
+                        layout
+                        variants={CARD_VARIANTS}
+                        initial="hidden"
+                        animate="visible"
+                        exit="exit"
+                        draggable
+                        onDragStart={() => setDraggingCardId(item.cardId)}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (dragOverCardId !== item.cardId) {
+                            setDragOverCardId(item.cardId);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handleDesktopDrop(item.cardId);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingCardId(null);
+                          setDragOverCardId(null);
+                        }}
+                        className={`w-[156px] border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] flex flex-col justify-between gap-2 cursor-grab active:cursor-grabbing transition-opacity ${
+                          isMine ? "bg-brand/10 ring-2 ring-brand" : "bg-surface"
+                        } ${isDragging ? "opacity-45" : ""} ${
+                          isDragOver ? "ring-4 ring-secondary scale-[1.03]" : ""
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <GripVertical className="w-3.5 h-3.5 text-ink-muted shrink-0" />
+                            <span className="bg-ink text-white font-display text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0">
+                              #{idx + 1}
                             </span>
+                            {isMine && (
+                              <span className="bg-brand text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full shrink-0">
+                                あなた
+                              </span>
+                            )}
+                          </div>
+                          {isMine && (
+                            <button
+                              type="button"
+                              onClick={() => void handleUnstage(item.cardId)}
+                              title="手札に戻す"
+                              className="cursor-pointer p-1 text-ink-muted hover:text-danger"
+                            >
+                              <X className="w-3.5 h-3.5"/>
+                            </button>
                           )}
                         </div>
-                        {isMine && (
+
+                        <div className="text-center py-1 flex-1 flex flex-col justify-center">
+                          <p
+                            className={
+                              item.hint
+                                ? "text-[15px] font-extrabold text-ink leading-snug break-words line-clamp-3"
+                                : "text-xs font-bold text-ink-muted/70"
+                            }
+                          >
+                            {item.hint || "（ヒントなし）"}
+                          </p>
+                          <p className="text-[11px] font-bold text-ink-muted truncate mt-1.5">
+                            {item.playerName}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-center gap-1.5 pt-1 border-t border-border-soft">
                           <button
                             type="button"
-                            onClick={() => void handleUnstage(item.cardId)}
-                            title="手札に戻す"
-                            className="cursor-pointer p-1 text-ink-muted hover:text-danger"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveStep(idx, -1)}
+                            aria-label="前へ移動"
+                            className="cursor-pointer disabled:opacity-30 disabled:pointer-events-none p-1 rounded-lg bg-tray border border-ink enabled:hover:bg-secondary"
                           >
-                            <X className="w-3.5 h-3.5"/>
+                            <ArrowLeft className="w-3.5 h-3.5"/>
                           </button>
-                        )}
-                      </div>
-
-                      <div className="text-center py-1 flex-1 flex flex-col justify-center">
-                        <p
-                          className={
-                            item.hint
-                              ? "text-sm sm:text-[15px] font-extrabold text-ink leading-snug break-words line-clamp-3"
-                              : "text-xs font-bold text-ink-muted/70"
-                          }
-                        >
-                          {item.hint || "（ヒントなし）"}
-                        </p>
-                        <p className="text-[11px] font-bold text-ink-muted truncate mt-1.5">
-                          {item.playerName}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-center gap-1.5 pt-1 border-t border-border-soft">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => handleMoveStep(idx, -1)}
-                          aria-label="前へ移動"
-                          className="cursor-pointer disabled:opacity-30 disabled:pointer-events-none p-1 rounded-lg bg-tray border border-ink enabled:hover:bg-secondary"
-                        >
-                          <ArrowLeft className="w-3.5 h-3.5"/>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === stagedCards.length - 1}
-                          onClick={() => handleMoveStep(idx, 1)}
-                          aria-label="後ろへ移動"
-                          className="cursor-pointer disabled:opacity-30 disabled:pointer-events-none p-1 rounded-lg bg-tray border border-ink enabled:hover:bg-secondary"
-                        >
-                          <ArrowRight className="w-3.5 h-3.5"/>
-                        </button>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
-            </div>
+                          <button
+                            type="button"
+                            disabled={idx === stagedCards.length - 1}
+                            onClick={() => handleMoveStep(idx, 1)}
+                            aria-label="後ろへ移動"
+                            className="cursor-pointer disabled:opacity-30 disabled:pointer-events-none p-1 rounded-lg bg-tray border border-ink enabled:hover:bg-secondary"
+                          >
+                            <ArrowRight className="w-3.5 h-3.5"/>
+                          </button>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            </>
           )}
         </section>
       )}
@@ -471,7 +569,8 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             )}
           </div>
 
-          <div className="flex items-center gap-2 mb-3 text-[11px] sm:text-xs font-extrabold select-none">
+          {/* PC向け横軸ガイド */}
+          <div className="hidden sm:flex items-center gap-2 mb-3 text-xs font-extrabold select-none">
             <span className="inline-flex items-center bg-num-cool/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5 shrink-0">
               ← 小さい (1)
             </span>
@@ -481,7 +580,138 @@ export function PlayingView({ roomId, uid, room, players, me, secret, isHost }: 
             </span>
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          {/* モバイル向け縦1列オープンステージ */}
+          <div className="sm:hidden">
+            <div className="flex items-center gap-2 mb-2 text-[11px] font-extrabold select-none">
+              <span className="inline-flex items-center bg-num-cool/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5">
+                ▲ 小さい (1)
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              {stagedCards.map((item, idx) => {
+                const revealed = revealedByCardId.get(item.cardId);
+                const isMine = item.uid === uid;
+                const canReveal = isMine || isHost;
+
+                if (!revealed) {
+                  const rowContent = (
+                    <>
+                      <span className="font-display text-xs font-bold text-ink-muted w-6 text-center shrink-0">
+                        #{idx + 1}
+                      </span>
+                      <span className="font-display text-2xl font-extrabold text-ink-muted/70 w-14 h-12 rounded-xl border-2 border-ink bg-surface flex items-center justify-center shrink-0">
+                        ?
+                      </span>
+                      <div className="flex-1 min-w-0 text-left">
+                        <p
+                          className={
+                            item.hint
+                              ? "text-sm font-extrabold text-ink leading-snug break-words"
+                              : "text-xs font-bold text-ink-muted/70"
+                          }
+                        >
+                          {item.hint || "（ヒントなし）"}
+                        </p>
+                        <p className="text-[11px] font-bold text-ink-muted truncate mt-0.5">
+                          {item.playerName}
+                          {isMine && <span className="text-brand ml-1">(あなた)</span>}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full border border-ink shrink-0 ${
+                          canReveal
+                            ? "bg-primary text-white"
+                            : "bg-surface text-ink-muted"
+                        }`}
+                      >
+                        {canReveal ? "オープン" : "待機中"}
+                      </span>
+                    </>
+                  );
+
+                  if (canReveal) {
+                    return (
+                      <button
+                        key={item.cardId}
+                        type="button"
+                        onClick={() => void handleReveal(item, idx)}
+                        className={`w-full flex items-center gap-2.5 border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] cursor-pointer active:translate-y-0.5 ${
+                          isMine
+                            ? "bg-secondary/50 ring-2 ring-brand"
+                            : "bg-secondary/35 ring-2 ring-primary/60"
+                        }`}
+                      >
+                        {rowContent}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={item.cardId}
+                      className="w-full flex items-center gap-2.5 border-[2.5px] border-ink rounded-2xl p-2.5 bg-surface/85 opacity-80"
+                    >
+                      {rowContent}
+                    </div>
+                  );
+                }
+
+                return (
+                  <motion.div
+                    key={item.cardId}
+                    initial={{ rotateX: 80, scale: 0.94 }}
+                    animate={
+                      revealed.isMistake
+                        ? { rotateX: 0, scale: 1, x: [0, -8, 8, -6, 6, 0] }
+                        : { rotateX: 0, scale: [1.04, 1] }
+                    }
+                    transition={SPRING.bouncy}
+                    className={`flex items-center gap-2.5 border-[3px] border-ink rounded-2xl p-2.5 shadow-[0_4px_0_#1E1B2E] ${
+                      revealed.isMistake ? "bg-danger/15" : "bg-surface"
+                    }`}
+                  >
+                    <span className="font-display text-xs font-bold text-ink-muted w-6 text-center shrink-0">
+                      #{idx + 1}
+                    </span>
+                    <span
+                      className={`font-display text-2xl font-extrabold tabular-nums w-14 h-12 rounded-xl border-2 border-ink flex items-center justify-center shrink-0 ${getNumberToneClass(
+                        revealed.value
+                      )}`}
+                    >
+                      {revealed.value}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p
+                        className={
+                          revealed.hint
+                            ? "text-sm font-extrabold text-ink leading-snug break-words"
+                            : "text-xs font-bold text-ink-muted/70"
+                        }
+                      >
+                        {revealed.hint || "（ヒントなし）"}
+                      </p>
+                      <p className="text-[11px] font-bold text-ink-muted truncate mt-0.5">
+                        {revealed.playerName}
+                      </p>
+                    </div>
+                    {revealed.isMistake && (
+                      <span className="bg-danger text-white border-2 border-ink rounded-full px-2 py-0.5 text-[10px] font-extrabold shrink-0">
+                        MISS!
+                      </span>
+                    )}
+                  </motion.div>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2 mt-2 text-[11px] font-extrabold select-none">
+              <span className="inline-flex items-center bg-num-hot/30 text-ink border-[1.5px] border-ink rounded-full px-2.5 py-0.5">
+                ▼ 大きい (99)
+              </span>
+            </div>
+          </div>
+
+          {/* PC向け横並びオープンステージ */}
+          <div className="hidden sm:flex flex-wrap gap-3">
             {stagedCards.map((item, idx) => {
               const revealed = revealedByCardId.get(item.cardId);
               const isMine = item.uid === uid;
