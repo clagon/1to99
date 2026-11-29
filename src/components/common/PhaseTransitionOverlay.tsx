@@ -60,7 +60,7 @@ export function PhaseTransitionOverlay({ status, roundId }: Props) {
     setActive(getOverlayInfo(status, roundId));
     const timer = window.setTimeout(() => {
       setActive(null);
-    }, 580);
+    }, 900);
     return () => window.clearTimeout(timer);
   }, [status, roundId]);
 
@@ -72,7 +72,7 @@ export function PhaseTransitionOverlay({ status, roundId }: Props) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: 0.22 }}
           className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-canvas/85 backdrop-blur-[3px]"
         >
           <motion.div
