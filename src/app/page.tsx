@@ -1,55 +1,45 @@
-import {
-  EyeOff,
-  HelpCircle,
-  MessageCircle,
-  Sparkles,
-  Users,
-} from "lucide-react";
 import { HomeClient } from "@/components/home/HomeClient";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const HOW_TO_PLAY_STEPS = [
   {
     step: "1",
-    badgeClass: "bg-primary text-white",
     title: "ルーム作成・招待",
     description:
       "ニックネームを入力してルームを作成。招待URLや6桁のルームコードを共有するだけで、すぐに仲間と合流できます。",
   },
   {
     step: "2",
-    badgeClass: "bg-secondary text-ink",
     title: "数字を言葉で例えて並び順を相談",
     description:
       "配られた1〜99の数字を、お題に沿って言葉で表現。数字そのものは言わずに話し合い、小さい順になるようカードを並べます。",
   },
   {
     step: "3",
-    badgeClass: "bg-brand text-white",
     title: "1枚ずつオープンして答え合わせ",
     description:
       "並べたカードを1枚ずつオープン！すべて小さい順に並んでいればクリア。価値観のズレで盛り上がろう。",
   },
 ] as const;
 
+const EXAMPLE_CARDS = [
+  { number: 12, word: "石ころ", toneClass: "bg-num-cool" },
+  { number: 46, word: "毛布", toneClass: "bg-num-fresh" },
+  { number: 91, word: "ナイフ", toneClass: "bg-num-hot" },
+] as const;
+
 const FEATURES = [
   {
-    icon: Users,
-    iconBgClass: "bg-primary/15 text-primary",
     title: "無料・アカウント登録不要",
     description:
       "アプリのインストールや会員登録は不要。ブラウザを開いてニックネームを入れるだけで、今すぐ無料で遊べます。",
   },
   {
-    icon: EyeOff,
-    iconBgClass: "bg-brand/15 text-brand",
     title: "オンライン通話・対面両対応",
     description:
       "DiscordやZoomなどのオンライン通話はもちろん、対面プレイに便利な「長押し覗き見防止モード」も搭載しています。",
   },
   {
-    icon: Sparkles,
-    iconBgClass: "bg-ai/15 text-ai",
     title: "お題ストック＆ChatGPT連携",
     description:
       "お題をルームにストックしてランダム抽選可能。ChatGPT連携プロンプトで、ジャンルに合わせた新しいお題もすぐ作れます。",
@@ -121,7 +111,7 @@ export default function HomePage() {
         }}
       />
 
-      <main className="flex-1 flex flex-col items-center px-4 sm:px-6 pt-10 sm:pt-16 pb-12 space-y-12 sm:space-y-16">
+      <main className="flex-1 flex flex-col items-center px-4 sm:px-6 pt-10 sm:pt-16 pb-16 space-y-16">
         <section
           aria-label="ルーム作成・参加"
           className="w-full max-w-2xl flex flex-col items-center space-y-6"
@@ -145,95 +135,108 @@ export default function HomePage() {
           </div>
         </section>
 
-        <div className="w-full max-w-2xl space-y-8">
-          <section aria-labelledby="how-to-play-heading" className="space-y-4">
-            <div className="flex items-center justify-center gap-2">
-              <MessageCircle className="w-5 h-5 text-primary" aria-hidden="true" />
-              <h2
-                id="how-to-play-heading"
-                className="text-lg sm:text-xl font-black text-ink"
-              >
-                遊び方（3ステップ）
-              </h2>
-            </div>
+        <div className="w-full max-w-xl border-t-2 border-border-soft pt-12 space-y-12">
+          <section aria-labelledby="how-to-play-heading" className="space-y-5">
+            <h2
+              id="how-to-play-heading"
+              className="text-base sm:text-lg font-black text-ink"
+            >
+              遊び方
+            </h2>
 
-            <ol className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <ol className="space-y-4">
               {HOW_TO_PLAY_STEPS.map((item) => (
                 <li
                   key={item.step}
-                  className="pop-card p-4 flex flex-col gap-2.5"
+                  className="grid grid-cols-[1.75rem_1fr] gap-3 items-baseline"
                 >
-                  <span
-                    className={`pop-badge w-8 h-8 inline-flex items-center justify-center font-display text-sm font-bold ${item.badgeClass}`}
-                  >
-                    {item.step}
+                  <span className="font-display text-lg font-bold text-ink/70 tabular-nums">
+                    0{item.step}
                   </span>
-                  <h3 className="text-sm font-black text-ink leading-snug">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs font-medium text-ink-muted leading-relaxed">
-                    {item.description}
-                  </p>
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-black text-ink leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm font-medium text-ink-muted leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
                 </li>
               ))}
             </ol>
+
+            <div className="rounded-2xl bg-tray/75 border-2 border-border-soft px-4 py-3.5 space-y-2.5">
+              <p className="text-xs font-bold text-ink-muted">
+                プレイ例：お題「無人島に持っていきたいもの」
+              </p>
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-extrabold text-ink">
+                {EXAMPLE_CARDS.map((card, index) => (
+                  <div
+                    key={card.number}
+                    className="inline-flex items-center gap-2"
+                  >
+                    {index > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="text-ink-muted font-bold"
+                      >
+                        &lt;
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-surface border-2 border-ink px-2.5 py-1">
+                      <span
+                        className={`inline-flex items-center justify-center rounded-md border border-ink px-1.5 py-0.5 font-display text-xs font-bold tabular-nums ${card.toneClass}`}
+                      >
+                        {card.number}
+                      </span>
+                      <span>{card.word}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </section>
 
           <section aria-labelledby="features-heading" className="space-y-4">
-            <div className="flex items-center justify-center gap-2">
-              <Sparkles className="w-5 h-5 text-brand" aria-hidden="true" />
-              <h2
-                id="features-heading"
-                className="text-lg sm:text-xl font-black text-ink"
-              >
-                1 to 99 の主な特徴
-              </h2>
-            </div>
+            <h2
+              id="features-heading"
+              className="text-base sm:text-lg font-black text-ink"
+            >
+              1 to 99 の特徴
+            </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              {FEATURES.map((feature) => {
-                const Icon = feature.icon;
-                return (
-                  <div
-                    key={feature.title}
-                    className="pop-card p-4 flex flex-col gap-2"
-                  >
-                    <div
-                      className={`w-9 h-9 rounded-xl border-2 border-ink flex items-center justify-center ${feature.iconBgClass}`}
-                    >
-                      <Icon className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <h3 className="text-sm font-black text-ink leading-snug">
-                      {feature.title}
-                    </h3>
-                    <p className="text-xs font-medium text-ink-muted leading-relaxed">
-                      {feature.description}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
+            <dl className="divide-y divide-border-soft border-y border-border-soft">
+              {FEATURES.map((feature) => (
+                <div
+                  key={feature.title}
+                  className="py-3.5 sm:grid sm:grid-cols-[12.5rem_1fr] sm:gap-4 space-y-1 sm:space-y-0"
+                >
+                  <dt className="text-sm font-extrabold text-ink leading-snug">
+                    {feature.title}
+                  </dt>
+                  <dd className="text-xs sm:text-sm font-medium text-ink-muted leading-relaxed">
+                    {feature.description}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </section>
 
           <section aria-labelledby="faq-heading" className="space-y-4">
-            <div className="flex items-center justify-center gap-2">
-              <HelpCircle className="w-5 h-5 text-ai" aria-hidden="true" />
-              <h2
-                id="faq-heading"
-                className="text-lg sm:text-xl font-black text-ink"
-              >
-                よくある質問
-              </h2>
-            </div>
+            <h2
+              id="faq-heading"
+              className="text-base sm:text-lg font-black text-ink"
+            >
+              よくある質問
+            </h2>
 
-            <dl className="pop-card divide-y-2 divide-border-soft">
+            <dl className="divide-y divide-border-soft border-y border-border-soft">
               {FAQ_ITEMS.map((item) => (
-                <div key={item.question} className="p-4 sm:p-5 space-y-1.5">
-                  <dt className="text-sm font-black text-ink flex items-start gap-2">
-                    <span className="font-display text-brand shrink-0">Q.</span>
-                    <span>{item.question}</span>
+                <div key={item.question} className="py-4 space-y-1.5">
+                  <dt className="text-sm font-extrabold text-ink leading-snug">
+                    {item.question}
                   </dt>
-                  <dd className="text-xs sm:text-sm font-medium text-ink-muted leading-relaxed pl-6">
+                  <dd className="text-xs sm:text-sm font-medium text-ink-muted leading-relaxed">
                     {item.answer}
                   </dd>
                 </div>
@@ -243,8 +246,8 @@ export default function HomePage() {
         </div>
       </main>
 
-      <footer className="border-t-2 border-border-soft bg-tray/60 px-4 sm:px-6 py-6">
-        <div className="max-w-2xl mx-auto text-center space-y-2 text-xs text-ink-muted">
+      <footer className="border-t border-border-soft bg-tray/50 px-4 sm:px-6 py-6">
+        <div className="max-w-xl mx-auto text-center space-y-1.5 text-xs text-ink-muted">
           <p className="font-bold text-ink">
             1 to 99 — 価値観すり合わせ協力ボードゲーム
           </p>
